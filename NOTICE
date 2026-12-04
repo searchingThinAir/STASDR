@@ -1,0 +1,51 @@
+STA SDK - third-party software notices
+======================================
+
+The STA SDK is developed by Searching Thin Air Ltd. Parts of it are based on open-source
+software, used under the licenses below. Every file that came from another project keeps
+its original copyright notice, and every one of those files that STA changed says so in a
+dated notice under its license header. The license texts are in LICENSES/ in each package
+and in sdk/legal/licenses/ and soapy/ in the source.
+
+Part of the STA SDK         Based on                                     License       License text
+--------------------------  -------------------------------------------  ------------  ----------------------------
+libstasdr (C library)       libbladeRF 2.6.1, (C) Nuand LLC              LGPL-2.1+     LICENSE.LGPLv2.1
+                            https://github.com/Nuand/bladeRF @ 35174c30
+stasdr (Python package)     libbladeRF Python bindings, (C) Nuand LLC    MIT           LICENSE.MIT
+stasdr (MATLAB toolbox)     libbladeRF MATLAB bindings, (C) Nuand LLC    MIT           LICENSE.MIT
+SoapySTASDR                 SoapyBladeRF 0.4.4, (C) Josh Blum and others LGPL-2.1+     LICENSE.LGPLv2.1.SoapySTASDR
+                            https://github.com/pothosware/SoapyBladeRF
+AD9361 transceiver driver   Analog Devices no-OS @ 0bba46e, (C) ADI      BSD-style     LICENSE.ad9361-no-OS
+                            (for use with Analog Devices transceivers only)
+LZMA decoder                LZMA SDK, Igor Pavlov                        public domain -
+Helper files                see the header of each file                  MIT / BSD     LICENSE.MIT, LICENSE.BSD*
+FX3 firmware image          bladeRF FX3 firmware 2.6.0, (C) Nuand LLC,   MIT           LICENSE.MIT
+                            with STA's USB strings. Includes the Cypress
+                            (Infineon) FX3 SDK runtime, licensed for use
+                            with FX3 devices.
+FPGA image                  bladeRF FPGA image 0.16.0 (hostedxA4),       MIT           LICENSE.MIT
+                            (C) Nuand LLC, unchanged. Includes Intel FPGA
+                            IP (licensed for use in Intel FPGAs), the
+                            Analog Devices AD9361 interface core (ADI BSD
+                            license) and the OpenCores I2C master core
+                            (C) Richard Herveille (BSD-style).
+
+Searching Thin Air's own code - sta-cli, the build, packaging, test and release scripts -
+is MIT licensed, (C) 2026 Searching Thin Air Ltd. See LICENSE.md in the source.
+
+The macOS and Windows packages also contain libusb 1.0.30 (https://libusb.info),
+unmodified, LGPL-2.1+, license text LICENSE.LGPLv2.1. Its source archive is attached to
+every STA SDK release.
+
+The names of the original authors and projects above are used only to give credit. They
+do not endorse the STA SDK or STA-SDR.
+
+Source code
+-----------
+The complete source code of the STA SDK is at https://github.com/searchingThinAir/STASDR.
+Every release attaches the source archive of the exact version it was built from, and the
+libusb source. You may modify libstasdr and SoapySTASDR and use your modified versions
+with applications that use them.
+
+Applications that use libstasdr as a shared library, or through the Python, MATLAB or
+SoapySDR interfaces, may use any license.

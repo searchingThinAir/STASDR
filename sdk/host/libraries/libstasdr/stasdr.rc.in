@@ -1,0 +1,37 @@
+# Modified by Searching Thin Air Ltd. on 2026-12-04 for the STA SDK. See NOTICE.
+#define VER_FILEVERSION             @VERSION_INFO_MAJOR@,@VERSION_INFO_MINOR@,@VERSION_INFO_PATCH@,0
+#define VER_FILEVERSION_STR         "@VERSION@\0"
+
+#define VER_PRODUCTVERSION          @VERSION_INFO_MAJOR@,@VERSION_INFO_MINOR@,@VERSION_INFO_PATCH@,0
+#define VER_PRODUCTVERSION_STR      "@VERSION@\0"
+1 VERSIONINFO
+
+#ifdef _DEBUG
+#include <winver.h>
+FILEFLAGS VS_FF_DEBUG
+#else
+FILEFLAGS 32
+#endif
+
+FILEVERSION VER_FILEVERSION
+PRODUCTVERSION VER_PRODUCTVERSION
+
+FILEOS 4
+FILETYPE 1
+{
+	BLOCK "StringFileInfo" {
+		BLOCK "040904B0" {
+			VALUE "FileDescription", "STA SDK library"
+			VALUE "OriginalFilename", "stasdr.dll"
+			VALUE "CompanyName", "Searching Thin Air Ltd."
+			VALUE "FileVersion", VER_FILEVERSION_STR
+			VALUE "LegalCopyright", "Copyright (c) 2013-2015, Nuand LLC; (c) 2026 Searching Thin Air Ltd."
+			VALUE "ProductName", "STA SDK"
+			VALUE "ProductVersion", VER_PRODUCTVERSION_STR
+		}
+	}
+	BLOCK "VarFileInfo" {
+		VALUE "Translation", 0x0409, 0x04B0
+	}
+}
+}

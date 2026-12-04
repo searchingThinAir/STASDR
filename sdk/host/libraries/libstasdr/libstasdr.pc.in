@@ -1,0 +1,13 @@
+# Modified by Searching Thin Air Ltd. on 2026-12-04 for the STA SDK. See NOTICE.
+prefix=@LIBSTASDR_PC_PREFIX@
+exec_prefix=@LIBSTASDR_PC_EXEC_PREFIX@
+libdir=@LIBSTASDR_PC_LIBDIR@
+includedir=@LIBSTASDR_PC_INCLUDEDIR@
+
+Name: stasdr Library
+Description: STA SDK host library for the STA-SDR module
+Version: @LIBSTASDR_PC_VERSION@
+URL: https://searchingthinair.web.app/sdr/docs
+Cflags: -I${includedir}/ @LIBSTASDR_PC_CFLAGS@
+Libs: -L${libdir}/ @LIBSTASDR_PC_LIBS@
+Libs.private: @LIBSTASDR_PC_PRIV_LIBS@

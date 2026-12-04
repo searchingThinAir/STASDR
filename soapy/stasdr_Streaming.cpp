@@ -1,0 +1,586 @@
+/*
+ * This file is part of the STA SDK.
+ *
+ * Copyright (C) 2015-2022 Josh Blum
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+ */
+/* Modified by Searching Thin Air Ltd. on 2026-12-04 for the STA SDK. See NOTICE. */
+#include "stasdr_SoapySDR.hpp"
+#include <SoapySDR/Formats.hpp>
+#include <SoapySDR/Logger.hpp>
+#include <stdexcept>
+#include <iostream>
+#include <thread>
+#include <chrono>
+#include <cstring> //memset
+
+#define DEF_NUM_BUFFS 32
+#define DEF_BUFF_LEN 4096
+
+std::vector<std::string> stasdr_SoapySDR::getStreamFormats(const int, const size_t) const
+{
+    return {SOAPY_SDR_CS16, SOAPY_SDR_CF32};
+}
+
+std::string stasdr_SoapySDR::getNativeStreamFormat(const int, const size_t, double &fullScale) const
+{
+    fullScale = 2048;
+    return SOAPY_SDR_CS16;
+}
+
+SoapySDR::ArgInfoList stasdr_SoapySDR::getStreamArgsInfo(const int, const size_t) const
+{
+    SoapySDR::ArgInfoList streamArgs;
+
+    SoapySDR::ArgInfo buffersArg;
+    buffersArg.key = "buffers";
+    buffersArg.value = std::to_string(DEF_NUM_BUFFS);
+    buffersArg.name = "Buffer Count";
+    buffersArg.description = "Number of async USB buffers.";
+    buffersArg.units = "buffers";
+    buffersArg.type = SoapySDR::ArgInfo::INT;
+    streamArgs.push_back(buffersArg);
+
+    SoapySDR::ArgInfo lengthArg;
+    lengthArg.key = "buflen";
+    lengthArg.value = std::to_string(DEF_BUFF_LEN);
+    lengthArg.name = "Buffer Length";
+    lengthArg.description = "Number of bytes per USB buffer, the number must be a multiple of 1024.";
+    lengthArg.units = "bytes";
+    lengthArg.type = SoapySDR::ArgInfo::INT;
+    streamArgs.push_back(lengthArg);
+
+    SoapySDR::ArgInfo xfersArg;
+    xfersArg.key = "transfers";
+    xfersArg.value = "0";
+    xfersArg.name = "Num Transfers";
+    xfersArg.description = "Number of async USB transfers. Use 0 for automatic";
+    xfersArg.units = "bytes";
+    xfersArg.type = SoapySDR::ArgInfo::INT;
+    xfersArg.range = SoapySDR::Range(0, 32);
+    streamArgs.push_back(xfersArg);
+
+    SoapySDR::ArgInfo metaArg;
+    metaArg.key = "meta";
+    metaArg.value = "auto";
+    metaArg.name = "Meta mode";
+    metaArg.description = "Timestamp and burst streaming mode.\n"
+        "Automatic: meta in single channel mode, meta off in dual channel mode";
+    metaArg.type = SoapySDR::ArgInfo::STRING;
+    metaArg.options = {"auto", "meta", "normal"};
+    metaArg.optionNames = {"Automatic", "Metadata Streams", "Normal Streams"};
+    streamArgs.push_back(metaArg);
+
+    return streamArgs;
+}
+
+SoapySDR::Stream *stasdr_SoapySDR::setupStream(
+    const int direction,
+    const std::string &format,
+    const std::vector<size_t> &channels_,
+    const SoapySDR::Kwargs &args)
+{
+    auto channels = channels_;
+    if (channels.empty()) channels.push_back(0);
+
+    //meta mode, automatically on in single channel mode
+    auto metaMode = (args.count("meta") == 0)? "auto" : args.at("meta");
+    stasdr_format sync_format = STASDR_FORMAT_SC16_Q11;
+    if (metaMode == "meta") sync_format = STASDR_FORMAT_SC16_Q11_META;
+    if (metaMode == "normal") sync_format = STASDR_FORMAT_SC16_Q11;
+
+    //check the channel configuration
+    stasdr_channel_layout layout;
+    if (channels.size() == 1 and (channels.at(0) == 0 or channels.at(0) == 1))
+    {
+        layout = (direction == SOAPY_SDR_RX)?STASDR_RX_X1:STASDR_TX_X1;
+        if (metaMode == "auto") sync_format = STASDR_FORMAT_SC16_Q11_META;
+    }
+    else if (channels.size() == 2 and channels.at(0) == 0 and channels.at(1) == 1)
+    {
+        layout = (direction == SOAPY_SDR_RX)?STASDR_RX_X2:STASDR_TX_X2;
+        if (metaMode == "auto") sync_format = STASDR_FORMAT_SC16_Q11;
+    }
+    else
+    {
+        throw std::runtime_error("setupStream invalid channel selection");
+    }
+
+    //check the format
+    if (format == SOAPY_SDR_CF32) {}
+    else if (format == SOAPY_SDR_CS16) {}
+    else throw std::runtime_error("setupStream invalid format " + format);
+
+    //determine the number of buffers to allocate
+    int numBuffs = (args.count("buffers") == 0)? 0 : atoi(args.at("buffers").c_str());
+    if (numBuffs == 0) numBuffs = DEF_NUM_BUFFS;
+    if (numBuffs == 1) numBuffs++;
+
+    //determine the size of each buffer in samples
+    int bufSize = (args.count("buflen") == 0)? 0 : atoi(args.at("buflen").c_str());
+    if (bufSize == 0) bufSize = DEF_BUFF_LEN;
+    if ((bufSize % 1024) != 0) bufSize = ((bufSize/1024) + 1) * 1024;
+
+    //determine the number of active transfers
+    int numXfers = (args.count("transfers") == 0)? 0 : atoi(args.at("transfers").c_str());
+    if (numXfers == 0) numXfers = numBuffs/2;
+    if (numXfers > numBuffs) numXfers = numBuffs; //cant have more than available buffers
+    if (numXfers > 32) numXfers = 32; //libusb limit
+
+    //setup the stream for sync tx/rx calls
+    int ret = stasdr_sync_config(
+        _dev,
+        layout,
+        sync_format,
+        numBuffs,
+        bufSize,
+        numXfers,
+        1000); //1 second timeout
+    if (ret != 0)
+    {
+        SoapySDR::logf(SOAPY_SDR_ERROR, "stasdr_sync_config() returned %d", ret);
+        throw std::runtime_error("setupStream() " + _err2str(ret));
+    }
+
+    //enable channels used in streaming
+    for (const auto ch : channels)
+    {
+        ret = stasdr_enable_module(_dev, _toch(direction, ch), true);
+        if (ret != 0)
+        {
+            SoapySDR::logf(SOAPY_SDR_ERROR, "stasdr_enable_module(true) returned %d", ret);
+            throw std::runtime_error("setupStream() " + _err2str(ret));
+        }
+    }
+
+    if (direction == SOAPY_SDR_RX)
+    {
+        _rxOverflow = false;
+        _rxChans = channels;
+        _rxFloats = (format == SOAPY_SDR_CF32);
+        _rxConvBuff = new int16_t[bufSize*2*_rxChans.size()];
+        _rxBuffSize = bufSize;
+        this->updateRxMinTimeoutMs();
+    }
+
+    if (direction == SOAPY_SDR_TX)
+    {
+        _txFloats = (format == SOAPY_SDR_CF32);
+        _txChans = channels;
+        _txConvBuff = new int16_t[bufSize*2*_txChans.size()];
+        _txBuffSize = bufSize;
+        _inTxBurst = false;
+    }
+
+    return (SoapySDR::Stream *)(new int(direction));
+}
+
+void stasdr_SoapySDR::closeStream(SoapySDR::Stream *stream)
+{
+    const int direction = *reinterpret_cast<int *>(stream);
+    auto &chans = (direction == SOAPY_SDR_RX)?_rxChans:_txChans;
+
+    //deactivate the stream here -- only call once
+    for (const auto ch : chans)
+    {
+        const int ret = stasdr_enable_module(_dev, _toch(direction, ch), false);
+        if (ret != 0)
+        {
+            SoapySDR::logf(SOAPY_SDR_ERROR, "stasdr_enable_module(false) returned %s", _err2str(ret).c_str());
+            throw std::runtime_error("closeStream() " + _err2str(ret));
+        }
+    }
+    chans.clear();
+
+    //cleanup stream convert buffers
+    if (direction == SOAPY_SDR_RX)
+    {
+        delete [] _rxConvBuff;
+    }
+
+    if (direction == SOAPY_SDR_TX)
+    {
+        delete [] _txConvBuff;
+    }
+
+    delete reinterpret_cast<int *>(stream);
+}
+
+size_t stasdr_SoapySDR::getStreamMTU(SoapySDR::Stream *stream) const
+{
+    const int direction = *reinterpret_cast<int *>(stream);
+    return (direction == SOAPY_SDR_RX)?_rxBuffSize:_txBuffSize;
+}
+
+int stasdr_SoapySDR::activateStream(
+    SoapySDR::Stream *stream,
+    const int flags,
+    const long long timeNs,
+    const size_t numElems)
+{
+    const int direction = *reinterpret_cast<int *>(stream);
+
+    if (direction == SOAPY_SDR_RX)
+    {
+        StreamMetadata cmd;
+        cmd.flags = flags;
+        cmd.timeNs = timeNs;
+        cmd.numElems = numElems;
+        _rxCmds.push(cmd);
+    }
+
+    if (direction == SOAPY_SDR_TX)
+    {
+        if (flags != 0) return SOAPY_SDR_NOT_SUPPORTED;
+    }
+
+    return 0;
+}
+
+int stasdr_SoapySDR::deactivateStream(
+    SoapySDR::Stream *stream,
+    const int flags,
+    const long long)
+{
+    const int direction = *reinterpret_cast<int *>(stream);
+    if (flags != 0) return SOAPY_SDR_NOT_SUPPORTED;
+
+    if (direction == SOAPY_SDR_RX)
+    {
+        //clear all commands when deactivating
+        while (not _rxCmds.empty()) _rxCmds.pop();
+    }
+
+    if (direction == SOAPY_SDR_TX)
+    {
+        //in a burst -> end it
+        if (_inTxBurst)
+        {
+            //initialize metadata
+            stasdr_metadata md;
+            md.timestamp = 0;
+            md.flags = STASDR_META_FLAG_TX_BURST_END;
+            md.status = 0;
+
+            //send the tx samples
+            _txConvBuff[0] = 0;
+            _txConvBuff[1] = 0;
+            stasdr_sync_tx(_dev, _txConvBuff, 1, &md, 100/*ms*/);
+        }
+        _inTxBurst = false;
+    }
+
+    return 0;
+}
+
+int stasdr_SoapySDR::readStream(
+    SoapySDR::Stream *,
+    void * const *buffs,
+    size_t numElems,
+    int &flags,
+    long long &timeNs,
+    const long timeoutUs)
+{
+    //clip to the available conversion buffer size
+    numElems = std::min(numElems, _rxBuffSize);
+
+    //extract the front-most command
+    //no command, this is a timeout...
+    if (_rxCmds.empty()) return SOAPY_SDR_TIMEOUT;
+    StreamMetadata &cmd = _rxCmds.front();
+
+    //clear output metadata
+    flags = 0;
+    timeNs = 0;
+
+    //return overflow status indicator
+    if (_rxOverflow)
+    {
+        _rxOverflow = false;
+        flags |= SOAPY_SDR_HAS_TIME;
+        timeNs = _rxTicksToTimeNs(_rxNextTicks);
+        return SOAPY_SDR_OVERFLOW;
+    }
+
+    //initialize metadata
+    stasdr_metadata md;
+    std::memset(&md, 0, sizeof(md));
+
+    //without a soapy sdr time flag, set the blade rf now flag
+    if ((cmd.flags & SOAPY_SDR_HAS_TIME) == 0) md.flags |= STASDR_META_FLAG_RX_NOW;
+    md.timestamp = _timeNsToRxTicks(cmd.timeNs);
+    if (cmd.numElems > 0) numElems = std::min(cmd.numElems, numElems);
+    cmd.flags = 0; //clear flags for subsequent calls
+
+    //prepare buffers
+    void *samples = (void *)buffs[0];
+    if (_rxFloats or _rxChans.size() == 2) samples = _rxConvBuff;
+
+    //recv the rx samples
+    const long timeoutMs = std::max(_rxMinTimeoutMs, timeoutUs/1000);
+    int ret = stasdr_sync_rx(_dev, samples, numElems*_rxChans.size(), &md, timeoutMs);
+    if (ret == STASDR_ERR_TIMEOUT) return SOAPY_SDR_TIMEOUT;
+    if (ret == STASDR_ERR_TIME_PAST) return SOAPY_SDR_TIME_ERROR;
+    if (ret != 0)
+    {
+        //any error when this is a finite burst causes the command to be removed
+        if (cmd.numElems > 0) _rxCmds.pop();
+        SoapySDR::logf(SOAPY_SDR_ERROR, "stasdr_sync_rx() returned %s", _err2str(ret).c_str());
+        return SOAPY_SDR_STREAM_ERROR;
+    }
+
+    //actual count is number of samples in total all channels
+    numElems = md.actual_count / _rxChans.size();
+
+    //perform the int16 to float conversion
+    if (_rxFloats and _rxChans.size() == 1)
+    {
+        float *output = (float *)buffs[0];
+        for (size_t i = 0; i < 2 * numElems; i++)
+        {
+            output[i] = float(_rxConvBuff[i])/2048;
+        }
+    }
+    else if (not _rxFloats and _rxChans.size() == 2)
+    {
+        int16_t *output0 = (int16_t *)buffs[0];
+        int16_t *output1 = (int16_t *)buffs[1];
+        for (size_t i = 0; i < 4 * numElems;)
+        {
+            *(output0++) = _rxConvBuff[i++];
+            *(output0++) = _rxConvBuff[i++];
+            *(output1++) = _rxConvBuff[i++];
+            *(output1++) = _rxConvBuff[i++];
+        }
+    }
+    else if (_rxFloats and _rxChans.size() == 2)
+    {
+        float *output0 = (float *)buffs[0];
+        float *output1 = (float *)buffs[1];
+        for (size_t i = 0; i < 4 * numElems;)
+        {
+            *(output0++) = float(_rxConvBuff[i++])/2048;
+            *(output0++) = float(_rxConvBuff[i++])/2048;
+            *(output1++) = float(_rxConvBuff[i++])/2048;
+            *(output1++) = float(_rxConvBuff[i++])/2048;
+        }
+    }
+
+    //unpack the metadata
+    flags |= SOAPY_SDR_HAS_TIME;
+    timeNs = _rxTicksToTimeNs(md.timestamp);
+
+    //parse the status
+    if ((md.status & STASDR_META_STATUS_OVERRUN) != 0)
+    {
+        SoapySDR::log(SOAPY_SDR_SSI, "0");
+        _rxOverflow = true;
+    }
+
+    //add flags specific to STASDR from stasdr_sync_rx.status.
+    #if defined(SOAPY_SDR_USER_FLAG0) and defined(SOAPY_SDR_USER_FLAG1)
+    if ((md.status & STASDR_META_FLAG_RX_HW_MINIEXP1) != 0) flags |= SOAPY_SDR_USER_FLAG0;
+    if ((md.status & STASDR_META_FLAG_RX_HW_MINIEXP2) != 0) flags |= SOAPY_SDR_USER_FLAG1;
+    #endif
+
+    //consume from the command if this is a finite burst
+    if (cmd.numElems > 0)
+    {
+        cmd.numElems -= numElems;
+        if (cmd.numElems == 0) _rxCmds.pop();
+    }
+
+    _rxNextTicks = md.timestamp + numElems;
+    return numElems;
+}
+
+int stasdr_SoapySDR::writeStream(
+    SoapySDR::Stream *,
+    const void * const *buffs,
+    size_t numElems,
+    int &flags,
+    const long long timeNs,
+    const long timeoutUs)
+{
+    //clear EOB when the last sample will not be transmitted
+    if (numElems > _txBuffSize) flags &= ~(SOAPY_SDR_END_BURST);
+
+    //clip to the available conversion buffer size
+    numElems = std::min(numElems, _txBuffSize);
+
+    //initialize metadata
+    stasdr_metadata md;
+    std::memset(&md, 0, sizeof(md));
+
+    //stream is already in a burst and a new time was provided
+    //update the metadata burst time with the provided time
+    if (_inTxBurst)
+    {
+        if ((flags & SOAPY_SDR_HAS_TIME) != 0)
+        {
+            md.timestamp = _timeNsToTxTicks(timeNs);
+            md.flags |= STASDR_META_FLAG_TX_UPDATE_TIMESTAMP;
+            _txNextTicks = md.timestamp;
+        }
+    }
+
+    //the stream is not in a burst, start a new one
+    else
+    {
+        md.flags |= STASDR_META_FLAG_TX_BURST_START;
+        //use the metadata to start the burst and set a timestamp if provided
+        if ((flags & SOAPY_SDR_HAS_TIME) != 0)
+        {
+            md.timestamp = _timeNsToTxTicks(timeNs);
+            _txNextTicks = md.timestamp;
+        }
+        //otherwise set now flag and record the rough time for reporting
+        else
+        {
+            md.flags |= STASDR_META_FLAG_TX_NOW;
+            stasdr_timestamp t;
+            stasdr_get_timestamp(_dev, STASDR_TX, &t);
+            _txNextTicks = t;
+        }
+    }
+
+    //end of burst
+    if ((flags & SOAPY_SDR_END_BURST) != 0)
+    {
+        md.flags |= STASDR_META_FLAG_TX_BURST_END;
+    }
+
+    //prepare buffers
+    void *samples = (void *)buffs[0];
+    if (_txFloats or _txChans.size() == 2) samples = _txConvBuff;
+
+    //perform the float to int16 conversion
+    if (_txFloats and _txChans.size() == 1)
+    {
+        float *input = (float *)buffs[0];
+        for (size_t i = 0; i < 2 * numElems; i++)
+        {
+            _txConvBuff[i] = int16_t(input[i]*2048);
+        }
+    }
+    else if (not _txFloats and _txChans.size() == 2)
+    {
+        int16_t *input0 = (int16_t *)buffs[0];
+        int16_t *input1 = (int16_t *)buffs[1];
+        for (size_t i = 0; i < 4 * numElems;)
+        {
+            _txConvBuff[i++] = *(input0++);
+            _txConvBuff[i++] = *(input0++);
+            _txConvBuff[i++] = *(input1++);
+            _txConvBuff[i++] = *(input1++);
+        }
+    }
+    else if (_txFloats and _txChans.size() == 2)
+    {
+        float *input0 = (float *)buffs[0];
+        float *input1 = (float *)buffs[1];
+        for (size_t i = 0; i < 4 * numElems;)
+        {
+            _txConvBuff[i++] = int16_t(*(input0++)*2048);
+            _txConvBuff[i++] = int16_t(*(input0++)*2048);
+            _txConvBuff[i++] = int16_t(*(input1++)*2048);
+            _txConvBuff[i++] = int16_t(*(input1++)*2048);
+        }
+    }
+
+    //send the tx samples
+    int ret = stasdr_sync_tx(_dev, samples, numElems*_txChans.size(), &md, timeoutUs/1000);
+    if (ret == STASDR_ERR_TIMEOUT) return SOAPY_SDR_TIMEOUT;
+    if (ret == STASDR_ERR_TIME_PAST) return SOAPY_SDR_TIME_ERROR;
+    if (ret != 0)
+    {
+        SoapySDR::logf(SOAPY_SDR_ERROR, "stasdr_sync_tx() returned %s", _err2str(ret).c_str());
+        return SOAPY_SDR_STREAM_ERROR;
+    }
+    _txNextTicks += numElems;
+
+    //always in a burst after successful tx
+    _inTxBurst = true;
+
+    //parse the status
+    if ((md.status & STASDR_META_STATUS_UNDERRUN) != 0)
+    {
+        SoapySDR::log(SOAPY_SDR_SSI, "U");
+        StreamMetadata resp;
+        resp.flags = 0;
+        resp.code = SOAPY_SDR_UNDERFLOW;
+        _txResps.push(resp);
+    }
+
+    //end burst status message
+    if ((flags & SOAPY_SDR_END_BURST) != 0)
+    {
+        StreamMetadata resp;
+        resp.flags = SOAPY_SDR_END_BURST | SOAPY_SDR_HAS_TIME;
+        resp.timeNs = this->_txTicksToTimeNs(_txNextTicks);
+        resp.code = 0;
+        _txResps.push(resp);
+        _inTxBurst = false;
+    }
+
+    return numElems;
+}
+
+int stasdr_SoapySDR::readStreamStatus(
+    SoapySDR::Stream *stream,
+    size_t &,
+    int &flags,
+    long long &timeNs,
+    const long timeoutUs
+)
+{
+    const int direction = *reinterpret_cast<int *>(stream);
+    if (direction == SOAPY_SDR_RX) return SOAPY_SDR_NOT_SUPPORTED;
+
+    //wait for an event to be ready considering the timeout and time
+    //this is an emulation by polling and waiting on the hardware time
+    const auto exitTime = std::chrono::high_resolution_clock::now() + std::chrono::microseconds(timeoutUs);
+    while (true)
+    {
+        //no status to report, sleep for a bit
+        if (_txResps.empty()) goto pollSleep;
+
+        //no time on the current status, done waiting...
+        if ((_txResps.front().flags & SOAPY_SDR_HAS_TIME) == 0) break;
+
+        //current status time expired, done waiting...
+        if (_txResps.front().timeNs < this->getHardwareTime()) break;
+
+        //sleep a bit, never more than time remaining
+        pollSleep:
+        auto timeNow = std::chrono::high_resolution_clock::now();
+        auto timeLeft = std::chrono::duration_cast<std::chrono::microseconds>(exitTime - timeNow);
+        std::this_thread::sleep_for(std::chrono::microseconds(std::min<long>(1000, timeLeft.count())));
+
+        //check for timeout expired
+        if (exitTime < std::chrono::high_resolution_clock::now()) return SOAPY_SDR_TIMEOUT;
+    }
+
+    //extract the most recent status event
+    if (_txResps.empty()) return SOAPY_SDR_TIMEOUT;
+    StreamMetadata resp = _txResps.front();
+    _txResps.pop();
+
+    //load the output from the response
+    flags = resp.flags;
+    timeNs = resp.timeNs;
+    return resp.code;
+}

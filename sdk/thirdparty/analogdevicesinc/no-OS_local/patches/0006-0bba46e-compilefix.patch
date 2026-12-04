@@ -1,0 +1,17 @@
+# Modified by Searching Thin Air Ltd. on 2026-12-04 for the STA SDK. See NOTICE.
+diff --git a/host/libraries/libstasdr/src/driver/thirdparty/adi/ad9361.c b/host/libraries/libstasdr/src/driver/thirdparty/adi/ad9361.c
+index 2cd3d26d..b3b5a1bb 100644
+--- a/ad9361/sw/ad9361.c
++++ b/ad9361/sw/ad9361.c
+@@ -40,9 +40,9 @@
+ /***************************** Include Files **********************************/
+ /******************************************************************************/
+ #include "host_config.h"
+-#if 0 == STASDR_OS_FREEBSD  
++#if !defined(STASDR_OS_FREEBSD) && !defined(STASDR_OS_OSX)
+ #include <malloc.h>
+-#endif // STASDR_OS_FREEBSD
++#endif // STASDR_OS_FREEBSD + STASDR_OS_OSX
+ #include <limits.h>
+ #include <stdint.h>
+ #include <stdio.h>

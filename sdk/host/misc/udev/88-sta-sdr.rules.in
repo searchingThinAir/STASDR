@@ -1,0 +1,4 @@
+# STA-SDR: members of @STASDR_GROUP@ can open the module without root.
+SUBSYSTEM=="usb", ATTR{product}=="STA-SDR", MODE="0660", GROUP="@STASDR_GROUP@"
+# Cypress FX3 bootloader: a module waiting for firmware (recovery only).
+SUBSYSTEM=="usb", ATTR{idVendor}=="04b4", ATTR{idProduct}=="00f3", MODE="0660", GROUP="@STASDR_GROUP@"

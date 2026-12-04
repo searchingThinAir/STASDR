@@ -1,0 +1,13 @@
+/* Modified by Searching Thin Air Ltd. on 2026-12-04 for the STA SDK. See NOTICE. */
+#ifndef VERSION_H_
+#define VERSION_H_
+
+#define LIBSTASDR_VERSION "@VERSION@"
+
+// clang-format off
+#define LIBSTASDR_VERSION_MAJOR @VERSION_INFO_MAJOR@
+#define LIBSTASDR_VERSION_MINOR @VERSION_INFO_MINOR@
+#define LIBSTASDR_VERSION_PATCH @VERSION_INFO_PATCH@
+// clang-format on
+
+#endif

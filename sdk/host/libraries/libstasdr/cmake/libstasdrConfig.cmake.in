@@ -1,0 +1,54 @@
+# Modified by Searching Thin Air Ltd. on 2026-12-04 for the STA SDK. See NOTICE.
+if(DEFINED INCLUDED_LIBSTASDR_CONFIG_CMAKE)
+  return()
+endif()
+
+set(INCLUDED_LIBSTASDR_CONFIG_CMAKE TRUE)
+
+# #######################################################################
+# libstasdrConfig - cmake project configuration
+#
+# The following will be set after find_package(libstasdr CONFIG):
+# libstasdr_LIBRARIES    - development libraries
+# libstasdr_INCLUDE_DIRS - development includes
+# #######################################################################
+
+# #######################################################################
+# # installation root
+# #######################################################################
+if(UNIX)
+  get_filename_component(LIBSTASDR_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+elseif(WIN32)
+  get_filename_component(LIBSTASDR_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+endif()
+
+# #######################################################################
+# # locate the library
+# #######################################################################
+find_library(
+  LIBSTASDR_LIBRARY stasdr
+  PATHS ${LIBSTASDR_ROOT}/lib${LIB_SUFFIX}
+  PATH_SUFFIXES ${CMAKE_LIBRARY_ARCHITECTURE}
+  NO_DEFAULT_PATH
+)
+
+if(NOT LIBSTASDR_LIBRARY)
+  message(FATAL_ERROR "cannot find libstasdr library in ${LIBSTASDR_ROOT}/lib${LIB_SUFFIX}")
+endif()
+
+set(libstasdr_LIBRARIES ${LIBSTASDR_LIBRARY})
+
+# #######################################################################
+# # locate the includes
+# #######################################################################
+find_path(
+  LIBSTASDR_INCLUDE_DIR libstasdr.h
+  PATHS ${LIBSTASDR_ROOT}/include
+  NO_DEFAULT_PATH
+)
+
+if(NOT LIBSTASDR_INCLUDE_DIR)
+  message(FATAL_ERROR "cannot find libstasdr includes in ${LIBSTASDR_ROOT}/include/libstasdr")
+endif()
+
+set(libstasdr_INCLUDE_DIRS ${LIBSTASDR_INCLUDE_DIR})
