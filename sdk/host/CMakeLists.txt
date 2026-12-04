@@ -306,22 +306,12 @@ if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
     endif()
 
     set(WIN_RUNTIME_ITEMS ${WIN_RUNTIME_ITEMS}
-        "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/COPYING"
         "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.MIT"
         "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.MIT.msc_stdbool"
         "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.BSD"
         "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.LGPLv2.1"
-        "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.GPLv2"
         "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.BSD.vlfeat"
         "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.BSD.msc_inttypes"
-    )
-
-    add_custom_command(
-        OUTPUT "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/COPYING"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/../COPYING"
-            "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/COPYING"
-        COMMENT "Copying stasdr COPYING file to output directory..."
     )
 
     add_custom_command(
@@ -355,14 +345,6 @@ if(WIN32 AND NOT CMAKE_CROSSCOMPILING)
             "${CMAKE_CURRENT_SOURCE_DIR}/../legal/licenses/LICENSE.LGPLv2.1"
             "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.LGPLv2.1"
         COMMENT "Copying stasdr LICENSE.LGPLv2.1 file to output directory..."
-    )
-
-    add_custom_command(
-        OUTPUT "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.GPLv2"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/../legal/licenses/LICENSE.GPLv2"
-            "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/${CMAKE_CFG_INTDIR}/licenses/stasdr/LICENSE.GPLv2"
-        COMMENT "Copying stasdr LICENSE.GPLv2 file to output directory..."
     )
 
     add_custom_command(

@@ -5,7 +5,7 @@ Contents
   bin\                         sta-cli.exe, stasdr.dll, libusb-1.0.dll
   include\                     libstasdr.h and the other C headers
   lib\                         stasdr.lib (import library for C and C++ programs)
-  lib\SoapySDR\modules0.8\     stasdrSupport.dll, the SoapySDR module (GNU Radio, SDR++ ...)
+  lib\SoapySDR\@MODULES@\     stasdrSupport.dll, the SoapySDR module (GNU Radio, SDR++ ...)
   share\sta-sdk\               images, Python wheel, MATLAB toolbox, NOTICE, LICENSES\
 
 1. USB driver (once per computer)
@@ -23,8 +23,8 @@ Contents
 3. Python
        py -m pip install numpy "C:\STA-SDK\share\sta-sdk\python\stasdr-@VERSION@-py3-none-any.whl"
 
-4. GNU Radio and other SoapySDR applications (radioconda, PothosSDR)
-   Set SOAPY_SDR_PLUGIN_PATH to C:\STA-SDK\lib\SoapySDR\modules0.8 and keep C:\STA-SDK\bin on
+4. GNU Radio and other SoapySDR applications (radioconda: SoapySDR 0.9)
+   Set SOAPY_SDR_PLUGIN_PATH to C:\STA-SDK\lib\SoapySDR\@MODULES@ and keep C:\STA-SDK\bin on
    PATH. Then "SoapySDRUtil --find=driver=stasdr" lists the module.
 
 5. MATLAB

@@ -7,7 +7,7 @@
 #   pwsh packaging/windows/build.ps1 -Archive dist/sta-sdk-<version>-src.tar.gz -Out dist
 #
 # Bundles libusb's official Windows build (LGPL-2.1+, unmodified). The SoapySDR module is
-# built against SoapySDR 0.8 (radioconda, PothosSDR); SoapySDR itself is not shipped.
+# built against SoapySDR 0.9, as in radioconda; SoapySDR itself is not shipped.
 param(
     [Parameter(Mandatory = $true)][string]$Archive,
     [Parameter(Mandatory = $true)][string]$Out
@@ -55,7 +55,7 @@ $UsbPath = Join-Path $usb 'VS2022'
 New-Item -ItemType Directory -Force (Join-Path $UsbPath 'include\libusb-1.0') | Out-Null
 Copy-Item (Join-Path $usb 'include\libusb.h') (Join-Path $UsbPath 'include\libusb-1.0\')
 
-Step 'SoapySDR 0.8 (to build the module against)'
+Step 'SoapySDR (to build the module against)'
 tar -xzf (Fetch 'SOAPYSDR') -C $W
 $SoapySrc = (Get-ChildItem $W -Directory -Filter 'SoapySDR-*' | Select-Object -First 1).FullName
 $Soapy = Join-Path $W 'soapysdr'
@@ -106,7 +106,8 @@ Copy-Item "$Src\soapy\LICENSE.LGPLv2.1" "$Share\LICENSES\LICENSE.LGPLv2.1.SoapyS
 # The AD9361 driver carries its license in each file header (BSD-style, Analog Devices).
 (Get-Content "$Src\sdk\thirdparty\analogdevicesinc\no-OS\ad9361\sw\ad9361.c" | Select-Object -Index (4..35)) `
     -replace '^ \* ?', '' -replace '^\*{5,}/$', '' | Set-Content "$Share\LICENSES\LICENSE.ad9361-no-OS"
-(Get-Content (Join-Path $Here 'README-windows.txt') -Raw).Replace('@VERSION@', $Version) |
+$ModDir = (Get-ChildItem $Stage -Recurse -Filter 'stasdrSupport.dll' | Select-Object -First 1).Directory.Name
+(Get-Content (Join-Path $Here 'README-windows.txt') -Raw).Replace('@VERSION@', $Version).Replace('@MODULES@', $ModDir) |
     Set-Content (Join-Path $Stage 'README-windows.txt')
 
 Step 'checks'
