@@ -65,7 +65,11 @@ cmake --build "$W\build\soapysdr" --config Release --parallel | Out-Null
 cmake --install "$W\build\soapysdr" --config Release | Out-Null
 
 Step 'libstasdr'
-cmake -S "$Src\sdk\host" -B "$W\build\sdk" @Gen -DCMAKE_INSTALL_PREFIX="$Stage" `
+# Use Git for Windows' GNU patch: the old patch.exe that Strawberry Perl puts on PATH crashes.
+$GitRoot = Split-Path -Parent (Split-Path -Parent (Get-Command git).Source)
+$PatchExe = Join-Path $GitRoot 'usr\bin\patch.exe'
+if (-not (Test-Path $PatchExe)) { throw "GNU patch not found at $PatchExe" }
+cmake -S "$Src\sdk\host" -B "$W\build\sdk" @Gen -DCMAKE_INSTALL_PREFIX="$Stage" -DPatch_EXECUTABLE="$PatchExe" `
     -DLIBUSB_PATH="$UsbPath" -DENABLE_BACKEND_LIBUSB=ON -DENABLE_BACKEND_CYAPI=OFF `
     -DBUILD_DOCUMENTATION=OFF -DTEST_LIBSTASDR=OFF
 cmake --build "$W\build\sdk" --config Release --parallel

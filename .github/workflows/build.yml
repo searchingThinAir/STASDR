@@ -86,7 +86,7 @@ jobs:
 
   macos:
     needs: source
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       V: ${{ needs.source.outputs.version }}
     steps:
