@@ -31,6 +31,10 @@ if(CMAKE_COMPILER_IS_GNUCXX)
 
 endif(CMAKE_COMPILER_IS_GNUCXX)
 
+if(MSVC)
+    add_compile_options(/FIciso646)
+endif(MSVC)
+
 SOAPY_SDR_MODULE_UTIL(
     TARGET stasdrSupport
     SOURCES
