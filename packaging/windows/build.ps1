@@ -40,11 +40,13 @@ function Fetch($name) {
 }
 
 Step 'source'
-tar -xzf $Archive -C $W
-$Src = (Get-ChildItem $W -Directory -Filter 'sta-sdk-*' | Select-Object -First 1).FullName
+New-Item -ItemType Directory -Force "$W\src" | Out-Null
+tar -xzf $Archive -C "$W\src"
+$Src = (Get-ChildItem "$W\src" -Directory -Filter 'sta-sdk-*' | Select-Object -First 1).FullName
 $Version = (Get-Content (Join-Path $Src 'VERSION') -Raw).Trim()
 $Name = "STA-SDK-$Version"
-$Stage = Join-Path $W $Name          # becomes the top folder of the zip
+# Its own folder: Windows paths ignore case, so $W\STA-SDK-x would be the source folder sta-sdk-x.
+$Stage = Join-Path $W "stage\$Name"   # becomes the top folder of the zip
 $Share = Join-Path $Stage 'share\sta-sdk'
 
 Step 'libusb (official Windows build)'
@@ -126,6 +128,9 @@ if ($info -notmatch 'Available factories\.\.\. .*stasdr') { throw "SoapySDR does
 python -m venv "$W\venv"
 & "$W\venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check (Get-ChildItem "$Share\python\*.whl").FullName
 & "$W\venv\Scripts\python.exe" -c "import stasdr; print(stasdr.version())" | Out-Null
+foreach ($leak in 'sdk', 'soapy', 'cli', 'packaging', '.github') {
+    if (Test-Path (Join-Path $Stage $leak)) { throw "source folder $leak in the package" }
+}
 foreach ($f in 'bin\sta-cli.exe', 'bin\stasdr.dll', 'bin\libusb-1.0.dll', 'include\libstasdr.h',
                'share\sta-sdk\NOTICE', 'share\sta-sdk\images\sta-sdr-fpga.rbf', 'README-windows.txt') {
     if (-not (Test-Path (Join-Path $Stage $f))) { throw "missing $f" }
