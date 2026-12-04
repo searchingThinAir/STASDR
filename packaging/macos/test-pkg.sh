@@ -30,10 +30,21 @@ ver=$("$R/bin/sta-cli" version 2>&1); echo "$ver" | grep -q "^sta-cli .*libstasd
 probe=$("$R/bin/sta-cli" probe 2>&1 || true)     # works with or without a module attached
 echo "$probe" | grep -q -E "^STA-SDR$|No STA-SDR module found" || fail "sta-cli probe: $probe"
 FOUND=$(echo "$probe" | grep -c "^STA-SDR$" || true)
+# SoapySDR loads only modules built for its own ABI (modules<ABI> folder).
+MOD_ABI=${MODDIR##*/modules}
+SOAPY_NOTE=" (skipped: no SoapySDR)"
 if command -v SoapySDRUtil >/dev/null; then
   info=$(SOAPY_SDR_PLUGIN_PATH=$MODDIR SoapySDRUtil --info 2>&1)
-  echo "$info" | grep "Available factories" | grep -q stasdr || fail "SoapySDR does not load the STA module: $info"
+  abi=$(echo "$info" | sed -n 's/^ABI Version: v//p')
+  if [ "$abi" = "$MOD_ABI" ]; then
+    echo "$info" | grep "Available factories" | grep -q stasdr || fail "SoapySDR does not load the STA module: $info"
+    SOAPY_NOTE=""
+  else
+    SOAPY_NOTE=" (skipped: this SoapySDR is ABI $abi, the module is built for $MOD_ABI)"
+  fi
 fi
+# CI builds against the SoapySDR it tests with, so there the module check must not be skipped.
+[ -z "$SOAPY_NOTE" ] || [ "${SOAPY_REQUIRED:-0}" != 1 ] || fail "SoapySDR check required but$SOAPY_NOTE"
 python3 -m venv "$T/venv" && "$T/venv/bin/pip" install -q "$R"/share/sta-sdk/python/stasdr-*.whl
 "$T/venv/bin/python" -c "import stasdr; print(stasdr.version())" >/dev/null || fail "python import"
-echo "✓ macOS package: contents, sta-cli (modules found: $FOUND), SoapySDR module$(command -v SoapySDRUtil >/dev/null || echo ' (skipped: no SoapySDR)'), Python"
+echo "✓ macOS package: contents, sta-cli (modules found: $FOUND), SoapySDR module$SOAPY_NOTE, Python"

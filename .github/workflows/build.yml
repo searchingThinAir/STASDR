@@ -100,7 +100,7 @@ jobs:
       - name: Build the .pkg (universal, macOS 13+)
         run: packaging/macos/build-pkg.sh "dist/sta-sdk-$V-src.tar.gz" dist/libusb-*.tar.bz2 out
       - name: Test the .pkg
-        run: packaging/macos/test-pkg.sh "out/STA-SDK-$V.pkg"
+        run: SOAPY_REQUIRED=1 packaging/macos/test-pkg.sh "out/STA-SDK-$V.pkg"
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-macos
