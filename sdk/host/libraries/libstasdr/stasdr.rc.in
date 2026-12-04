@@ -1,4 +1,4 @@
-# Modified by Searching Thin Air Ltd. on 2026-12-04 for the STA SDK. See NOTICE.
+/* Modified by Searching Thin Air Ltd. on 2026-12-04 for the STA SDK. See NOTICE. */
 #define VER_FILEVERSION             @VERSION_INFO_MAJOR@,@VERSION_INFO_MINOR@,@VERSION_INFO_PATCH@,0
 #define VER_FILEVERSION_STR         "@VERSION@\0"
 
