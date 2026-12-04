@@ -112,6 +112,10 @@ $ModDir = (Get-ChildItem $Stage -Recurse -Filter 'stasdrSupport.dll' | Select-Ob
 (Get-Content (Join-Path $Here 'README-windows.txt') -Raw).Replace('@VERSION@', $Version).Replace('@MODULES@', $ModDir) |
     Set-Content (Join-Path $Stage 'README-windows.txt')
 
+# The zip unpacks anywhere: make the pkg-config file relative to its own folder.
+$Pc = Join-Path $Stage 'lib\pkgconfig\libstasdr.pc'
+(Get-Content $Pc) -replace '^prefix=.*$', 'prefix=${pcfiledir}/../..' | Set-Content $Pc
+
 Step 'checks'
 $env:PATH = "$Bin;$Soapy\bin;$env:PATH"
 $ver = & "$Bin\sta-cli.exe" version
@@ -128,6 +132,8 @@ if ($info -notmatch 'Available factories\.\.\. .*stasdr') { throw "SoapySDR does
 python -m venv "$W\venv"
 & "$W\venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check (Get-ChildItem "$Share\python\*.whl").FullName
 & "$W\venv\Scripts\python.exe" -c "import stasdr; print(stasdr.version())" | Out-Null
+$built = Get-ChildItem $Stage -Recurse -File -Include '*.pc', '*.cmake', '*.txt' | Select-String -SimpleMatch $W
+if ($built) { throw "build paths in the package: $($built | Select-Object -First 3)" }
 foreach ($leak in 'sdk', 'soapy', 'cli', 'packaging', '.github') {
     if (Test-Path (Join-Path $Stage $leak)) { throw "source folder $leak in the package" }
 }
