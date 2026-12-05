@@ -15,6 +15,8 @@ STA SDK @VERSION@ for the STA-SDR module.
 - macOS: `sudo installer -pkg STA-SDK-@VERSION@.pkg -target /`. The installer isn't signed yet, so opening it in Finder shows a warning.
 - Windows: unzip, then follow `README-windows.txt` (WinUSB driver, PATH, Python, GNU Radio).
 
+GNU Radio and other SoapySDR applications: the macOS and Windows packages include the SoapySDR module for SoapySDR 0.8 (radioconda, conda-forge) and 0.9 (Homebrew). Set `SOAPY_SDR_PLUGIN_PATH` to the `modules0.8` or `modules0.9` folder, matching the ABI version `SoapySDRUtil --info` shows.
+
 Then run `sta-cli probe`, or `sta-cli` on its own for a menu with a live spectrum, waterfall and level meter.
 Developer guide: https://searchingthinair.web.app/sdr/docs
 

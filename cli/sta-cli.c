@@ -523,6 +523,7 @@ static int cmd_tx(int argc, char **argv)
     int16_t *buf = NULL;
     FILE *in = NULL;
     long pass = 0;
+    uint64_t sent = 0;        /* samples per channel */
     int status, ret = 1;
 
     if ((status = parse_radio(argc, argv, false, &o)) != 0) return status;
@@ -545,8 +546,9 @@ static int cmd_tx(int argc, char **argv)
             fail("enable TX", status); goto out;
         }
     }
-    fprintf(stderr, "Transmitting %s %s ... (Ctrl-C stops)\n", o.file,
-            o.repeat ? "" : "repeatedly");
+    if (o.repeat == 1) fprintf(stderr, "Transmitting %s ... (Ctrl-C stops)\n", o.file);
+    else if (o.repeat == 0) fprintf(stderr, "Transmitting %s repeatedly ... (Ctrl-C stops)\n", o.file);
+    else fprintf(stderr, "Transmitting %s %ld times ... (Ctrl-C stops)\n", o.file, o.repeat);
 
     while (!g_stop && (o.repeat == 0 || pass < o.repeat)) {
         size_t n = fread(buf, sizeof(int16_t) * 2, block, in);
@@ -559,10 +561,12 @@ static int cmd_tx(int argc, char **argv)
         }
         status = stasdr_sync_tx(dev, buf, (unsigned)n, NULL, 5000);
         if (status != 0) { fail("transmit", status); goto stop; }
+        sent += n / nch;
     }
     /* end with silence so the DAC does not hold the last sample */
     memset(buf, 0, block * 2 * sizeof(int16_t));
     stasdr_sync_tx(dev, buf, block, NULL, 5000);
+    fprintf(stderr, "Sent %" PRIu64 " samples per channel (%.2f s).\n", sent, rate ? (double)sent / rate : 0.0);
     ret = 0;
 stop:
     for (ch = 0; ch < 2; ch++) {

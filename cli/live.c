@@ -45,7 +45,8 @@ struct source {
     bool cf32, loop;
     float *fbuf;
     unsigned fcap;
-    uint64_t overruns;
+    uint64_t overruns;        /* reads that reported dropped samples */
+    double last_drop;         /* when the last one did (now_seconds) */
 };
 
 struct live {
@@ -73,8 +74,16 @@ struct live {
     int drawn_cols, drawn_rows; /* waterfall: the layout on screen */
     char msg[96];
     double msg_until;
+    uint64_t overruns_shown;  /* plain text: drops already reported */
     int err;                  /* a library error that stopped the view */
 };
+
+/* A drop in the last two seconds: the warning goes away once the stream is clean again
+ * (a single short USB gap shouldn't leave it on for the whole session). */
+static bool dropping(const struct live *L)
+{
+    return L->src.overruns > 0 && now_seconds() - L->src.last_drop < 2.0;
+}
 
 /* ------------------------------------------------------------------ options */
 
@@ -253,7 +262,10 @@ static long source_read(struct source *s, int16_t *iq, unsigned n)
         meta.flags = STASDR_META_FLAG_RX_NOW;
         status = stasdr_sync_rx(s->dev, iq, n, &meta, 5000);
         if (status != 0) return status < 0 ? status : -1;
-        if (meta.status & STASDR_META_STATUS_OVERRUN) s->overruns++;
+        if (meta.status & STASDR_META_STATUS_OVERRUN) {
+            s->overruns++;
+            s->last_drop = now_seconds();
+        }
         return (long)meta.actual_count;
     } else {
         bool rewound = false;
@@ -679,9 +691,9 @@ static void render_spectrum(struct live *L)
         snprintf(left, sizeof(left), "%s", L->msg);
     } else {
         snprintf(left, sizeof(left), "%s %s  %.1f dBFS   floor %.1f dBFS/bin%s", u ? "▼" : "Peak", a, L->peak_db,
-                 L->floor_db, L->src.overruns ? "   samples dropped" : "");
+                 L->floor_db, dropping(L) ? "   samples dropped" : "");
     }
-    status_line(L, &p, left, L->src.overruns > 0 && !L->paused);
+    status_line(L, &p, left, dropping(L) && !L->paused);
     sb_puts(&L->sb, t->vt ? "\x1b[K" : "\n\n");
     sb_flush(&L->sb, stdout);
 }
@@ -697,8 +709,8 @@ static void waterfall_status(struct live *L, struct pen *p)
     if (L->paused) snprintf(left, sizeof(left), "PAUSED");
     else if (L->msg[0] && now_seconds() < L->msg_until) snprintf(left, sizeof(left), "%s", L->msg);
     else snprintf(left, sizeof(left), "%s %s  %.1f dBFS   scale %.0f to %.0f dBFS%s", L->t.utf8 ? "▼" : "Peak", a,
-                  L->peak_db, L->lo, L->hi, L->src.overruns ? "   samples dropped" : "");
-    status_line(L, p, left, L->src.overruns > 0 && !L->paused);
+                  L->peak_db, L->lo, L->hi, dropping(L) ? "   samples dropped" : "");
+    status_line(L, p, left, dropping(L) && !L->paused);
     sb_puts(&L->sb, "\x1b[K");
 }
 
@@ -818,7 +830,8 @@ static void render_level(struct live *L)
     L->pk_db = to_db(L->peak / (2048.0 * 2048.0));
     if (!t->tty) {
         printf("RMS %6.1f dBFS  peak %6.1f dBFS  clipped %" PRIu64 "%s\n", L->rms_db, L->pk_db, L->clipped,
-               L->src.overruns ? "  (samples dropped)" : "");
+               L->src.overruns > L->overruns_shown ? "  (samples dropped)" : "");
+        L->overruns_shown = L->src.overruns;
         fflush(stdout);
         return;
     }
@@ -857,7 +870,7 @@ static void render_level(struct live *L)
     }
     if (L->msg[0] && now_seconds() < L->msg_until) snprintf(left, sizeof(left), "%s", L->msg);
     else snprintf(left, sizeof(left), "%s%s", clip ? "CLIPPING: lower the gain" : "no clipping",
-                  L->src.overruns ? "   samples dropped" : "");
+                  dropping(L) ? "   samples dropped" : "");
     status_line(L, &p, left, clip);
     sb_puts(&L->sb, "\x1b[K");
     sb_flush(&L->sb, stdout);
@@ -1108,8 +1121,9 @@ static int live_main(int argc, char **argv, enum view view)
                L.rate / L.o.size);
     }
     if (L.src.overruns) {
-        fprintf(stderr, "Samples were dropped %" PRIu64 " times (the computer did not keep up). "
-                        "A lower sample rate helps.\n", L.src.overruns);
+        fprintf(stderr, "Samples were dropped %" PRIu64 " times (the USB link or the computer did not keep up). "
+                        "Connect the module directly to the computer, not through a hub or dock, "
+                        "or lower the sample rate.\n", L.src.overruns);
     }
 out:
     source_close(&L.src);

@@ -21,7 +21,9 @@ for f in bin/sta-cli lib/libstasdr.2.dylib lib/libstasdr.dylib lib/sta-sdk/libus
   [ -e "$R/$f" ] || fail "missing $f"
 done
 ls "$R"/share/sta-sdk/python/stasdr-*.whl >/dev/null || fail "missing Python wheel"
-MODDIR=$(dirname "$(ls "$R"/lib/SoapySDR/modules*/libstasdrSupport.so)") || fail "missing SoapySDR module"
+for abi in 0.8 0.9; do   # 0.8: radioconda / conda-forge GNU Radio; 0.9: Homebrew
+  [ -f "$R/lib/SoapySDR/modules$abi/libstasdrSupport.so" ] || fail "missing SoapySDR $abi module"
+done
 grep -q "libusb 1\." "$R/share/sta-sdk/NOTICE" || fail "libusb not in NOTICE"
 
 # Run from the expanded payload: the library search path stands in for /usr/local/lib.
@@ -32,20 +34,20 @@ echo "$probe" | grep -q -E "^STA-SDR$|No STA-SDR module found" || fail "sta-cli 
 FOUND=$(echo "$probe" | grep -c "^STA-SDR$" || true)
 python3 "$(dirname "$0")/../test-cli.py" "$R/bin/sta-cli" --libdir "$R/lib" || fail "sta-cli live views"
 # SoapySDR loads only modules built for its own ABI (modules<ABI> folder).
-MOD_ABI=${MODDIR##*/modules}
 SOAPY_NOTE=" (skipped: no SoapySDR)"
 if command -v SoapySDRUtil >/dev/null; then
-  info=$(SOAPY_SDR_PLUGIN_PATH=$MODDIR SoapySDRUtil --info 2>&1)
-  abi=$(echo "$info" | sed -n 's/^ABI Version: v//p')
-  if [ "$abi" = "$MOD_ABI" ]; then
-    echo "$info" | grep "Available factories" | grep -q stasdr || fail "SoapySDR does not load the STA module: $info"
-    SOAPY_NOTE=""
+  abi=$(SoapySDRUtil --info 2>&1 | sed -n 's/^ABI Version: v//p')
+  MODDIR=$R/lib/SoapySDR/modules$abi
+  if [ -d "$MODDIR" ]; then
+    info=$(SOAPY_SDR_PLUGIN_PATH=$MODDIR SoapySDRUtil --info 2>&1)
+    echo "$info" | grep "Available factories" | grep -q stasdr || fail "SoapySDR $abi does not load the STA module: $info"
+    SOAPY_NOTE=" ($abi loads)"
   else
-    SOAPY_NOTE=" (skipped: this SoapySDR is ABI $abi, the module is built for $MOD_ABI)"
+    SOAPY_NOTE=" (skipped: this SoapySDR is ABI $abi; the package has modules for 0.8 and 0.9)"
   fi
 fi
-# CI builds against the SoapySDR it tests with, so there the module check must not be skipped.
-[ -z "$SOAPY_NOTE" ] || [ "${SOAPY_REQUIRED:-0}" != 1 ] || fail "SoapySDR check required but$SOAPY_NOTE"
+# CI installs Homebrew's SoapySDR (0.9), so there the module check must not be skipped.
+case "$SOAPY_NOTE" in *loads*) ;; *) [ "${SOAPY_REQUIRED:-0}" != 1 ] || fail "SoapySDR check required but$SOAPY_NOTE" ;; esac
 python3 -m venv "$T/venv" && "$T/venv/bin/pip" install -q "$R"/share/sta-sdk/python/stasdr-*.whl
 "$T/venv/bin/python" -c "import stasdr; print(stasdr.version())" >/dev/null || fail "python import"
-echo "✓ macOS package: contents, sta-cli (live views, menu; modules found: $FOUND), SoapySDR module$SOAPY_NOTE, Python"
+echo "✓ macOS package: contents, sta-cli (live views, menu; modules found: $FOUND), SoapySDR modules 0.8 + 0.9$SOAPY_NOTE, Python"

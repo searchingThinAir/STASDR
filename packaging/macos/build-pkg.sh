@@ -8,9 +8,11 @@
 #
 # Installs under /usr/local. libusb is bundled as a private copy in /usr/local/lib/sta-sdk/ so
 # that it never replaces a Homebrew libusb. The SoapySDR module binds to whichever SoapySDR
-# loads it (Homebrew, MacPorts, radioconda), so it doesn't depend on one install location.
+# loads it (Homebrew, MacPorts, radioconda), so it doesn't depend on one install location; it is
+# built once per SoapySDR ABI (modules0.8 for radioconda's GNU Radio, modules0.9 for Homebrew's).
 set -euo pipefail
 ARCHIVE=$1 LIBUSB_TAR=$2 OUT=$3
+HERE=$(cd "$(dirname "$0")" && pwd)
 MIN=13.0 ARCHS="arm64;x86_64" PREFIX=/usr/local ID=com.searchingthinair.sta-sdk
 ARCHFLAGS="-arch arm64 -arch x86_64 -mmacosx-version-min=$MIN"
 TMPBASE=${RUNNER_TEMP:-${TMPDIR:-/tmp}}
@@ -42,16 +44,27 @@ case "$LIBUSB_REF" in "$W/deps/"*) ;; *) echo "✗ libstasdr links $LIBUSB_REF, 
 install_name_tool -id "@rpath/libusb-1.0.0.dylib" "$ROOT/lib/sta-sdk/libusb-1.0.0.dylib"
 install_name_tool -change "$LIBUSB_REF" "@loader_path/sta-sdk/libusb-1.0.0.dylib" "$ROOT/lib/libstasdr.2.dylib"
 
-echo "→ SoapySDR module (universal)"
-SOAPY_INC=$(pkg-config --variable=includedir SoapySDR)
-# The module belongs to the SoapySDR version it is built against (Homebrew's, here).
-SOAPY_ABI=$(pkg-config --modversion SoapySDR | cut -d. -f1,2)
-MODDIR=$ROOT/lib/SoapySDR/modules$SOAPY_ABI && mkdir -p "$MODDIR"
-# shellcheck disable=SC2086
-run soapy xcrun clang++ -std=c++14 -O2 -fPIC -fvisibility-inlines-hidden $ARCHFLAGS -bundle \
-    -I"$SOAPY_INC" -I"$ROOT/include" "$SRC"/soapy/stasdr_*.cpp \
-    -L"$ROOT/lib" -lstasdr -Wl,-rpath,$PREFIX/lib -undefined dynamic_lookup -Wl,-no_fixup_chains \
-    -o "$MODDIR/libstasdrSupport.so"
+echo "→ SoapySDR modules for SoapySDR 0.8 and 0.9 (universal)"
+# A module loads only in the SoapySDR ABI it was compiled for. It needs only SoapySDR's headers: its
+# SoapySDR symbols resolve when SoapySDR loads it. The headers come from the pinned SoapySDR sources,
+# not from the SoapySDR installed on the build machine.
+for dep in SOAPYSDR08 SOAPYSDR; do
+  tar -C "$W" -xzf "$("$HERE/../fetch.sh" "$dep" "$W/dl")"
+done
+for inc in "$W"/SoapySDR-soapy-sdr-*/include; do
+  abi=$(sed -n 's/^#define SOAPY_SDR_ABI_VERSION "\(.*\)"$/\1/p' "$inc/SoapySDR/Version.h")
+  [ -n "$abi" ] || { echo "✗ no SOAPY_SDR_ABI_VERSION in $inc" >&2; exit 1; }
+  MODDIR=$ROOT/lib/SoapySDR/modules$abi && mkdir -p "$MODDIR"
+  # shellcheck disable=SC2086
+  run "soapy-$abi" xcrun clang++ -std=c++14 -O2 -fPIC -fvisibility-inlines-hidden $ARCHFLAGS -bundle \
+      -I"$inc" -I"$ROOT/include" "$SRC"/soapy/stasdr_*.cpp \
+      -L"$ROOT/lib" -lstasdr -Wl,-rpath,$PREFIX/lib -undefined dynamic_lookup -Wl,-no_fixup_chains \
+      -o "$MODDIR/libstasdrSupport.so"
+  echo "  modules$abi/libstasdrSupport.so"
+done
+for abi in 0.8 0.9; do
+  [ -f "$ROOT/lib/SoapySDR/modules$abi/libstasdrSupport.so" ] || { echo "✗ no SoapySDR $abi module" >&2; exit 1; }
+done
 
 echo "→ checks"
 MACHO=$(find "$ROOT" -type f -exec sh -c 'file "$1" | grep -q Mach-O' _ {} \; -print)
