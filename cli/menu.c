@@ -151,9 +151,11 @@ static void show(const struct term *t)
     struct sbuf lines[MENU_LINES], out = { 0 }, *b;
     struct stasdr_devinfo *list = NULL;
     size_t i;
-    int n = 0, k, rows;
-    /* the logo stands left of the menu when the terminal has room for both */
-    bool logo = t->tty && t->cols >= 80 && t->rows >= LOGO_ROWS + 4;
+    int n = 0, k, rows, top;
+    /* the logo stands left of the menu when the terminal has room for both: the menu's
+     * column is 45 wide, plus the serial number */
+    bool logo = t->tty && t->cols >= LOGO_COLS + 5 + 48 && t->rows >= LOGO_ROWS + 3;
+    int width = logo ? t->cols - (LOGO_COLS + 5) : t->cols - 2; /* room for the menu's column */
 
     memset(lines, 0, sizeof(lines));
     b = next_line(lines, &n);
@@ -170,7 +172,12 @@ static void show(const struct term *t)
     sb_reset(b, t);
     k = stasdr_get_device_list(&list);
     if (k > 0) {
-        sb_printf(b, "%s, serial %s", list[0].product[0] ? list[0].product : "STA-SDR", list[0].serial);
+        const char *product = list[0].product[0] ? list[0].product : "STA-SDR";
+        if (9 + (int)strlen(product) + 9 + (int)strlen(list[0].serial) <= width) {
+            sb_printf(b, "%s, serial %s", product, list[0].serial);
+        } else { /* the first 8 characters are enough for -d "*:serial=..." */
+            sb_printf(b, "%s, serial %.8s%s", product, list[0].serial, t->utf8 ? "\xe2\x80\xa6" : "...");
+        }
         if (k > 1) sb_printf(b, " (and %d more)", k - 1);
         stasdr_free_device_list(list);
     } else {
@@ -188,7 +195,7 @@ static void show(const struct term *t)
         sb_fg(b, t, C_DIM);
         sb_puts(b, "Update   ");
         sb_reset(b, t);
-        sb_printf(b, "STA SDK %s is out. Choose u to install it.", g_newer);
+        sb_printf(b, "STA SDK %s is out: choose u", g_newer);
     }
     next_line(lines, &n);
     for (i = 0; i < sizeof(items) / sizeof(items[0]); i++) {
@@ -210,14 +217,16 @@ static void show(const struct term *t)
     if (t->vt) sb_puts(&out, "\x1b[2J\x1b[H");
     sb_puts(&out, "\n");
     rows = logo && LOGO_ROWS > n ? LOGO_ROWS : n;
+    top = logo && LOGO_ROWS > n ? (LOGO_ROWS - n) / 2 : 0; /* the menu's column, centred beside the logo */
     for (k = 0; k < rows; k++) {
-        bool text = k < n && lines[k].len > 0;
+        int m = k - top;
+        bool text = m >= 0 && m < n && lines[m].len > 0;
         if (logo || text) sb_puts(&out, "  ");
         if (logo) {
             logo_line(&out, t, k);
             if (text) sb_puts(&out, "   ");
         }
-        if (text) sb_putn(&out, lines[k].p, lines[k].len);
+        if (text) sb_putn(&out, lines[m].p, lines[m].len);
         sb_puts(&out, "\n");
     }
     for (k = 0; k < MENU_LINES; k++) sb_free(&lines[k]);

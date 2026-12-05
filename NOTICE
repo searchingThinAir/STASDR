@@ -40,6 +40,13 @@ every STA SDK release.
 The names of the original authors and projects above are used only to give credit. They
 do not endorse the STA SDK or STA-SDR.
 
+Trademarks
+----------
+STA, STA-SDR, STA SDK, Searching Thin Air and the STA logo (the boy looking up) are
+trademarks of Searching Thin Air Ltd. All rights in them are reserved. The open-source
+licenses in this SDK cover the software only; they give no right to use these trademarks.
+Other names are trademarks of their respective owners.
+
 Source code
 -----------
 The complete source code of the STA SDK is at https://github.com/searchingThinAir/STASDR.

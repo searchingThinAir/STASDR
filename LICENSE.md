@@ -33,6 +33,13 @@ No GPL or AGPL code is part of the SDK; `tests/check-licenses.sh` checks this on
 - The release packages for macOS and Windows also contain libusb (LGPL-2.1-or-later),
   unmodified. Its source archive is attached to every release.
 
+## Trademarks
+
+STA, STA-SDR, STA SDK, Searching Thin Air and the STA logo (the boy looking up) are
+trademarks of Searching Thin Air Ltd. All rights in them are reserved. The licenses in this
+repository cover the software only; they give no right to use these trademarks. Other names
+are trademarks of their respective owners.
+
 ## MIT License (Searching Thin Air's code)
 
 Copyright (c) 2026 Searching Thin Air Ltd.

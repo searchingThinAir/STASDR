@@ -79,3 +79,6 @@ the bindings and sta-cli are MIT, and the AD9361 driver uses Analog Devices' BSD
 license. Applications that use libstasdr as a shared library, or through the Python, MATLAB
 or SoapySDR interfaces, can use any license. Details are in [LICENSE.md](LICENSE.md), and
 third-party credits are in [NOTICE](NOTICE).
+
+STA, STA-SDR, STA SDK, Searching Thin Air and the STA logo are trademarks of Searching Thin
+Air Ltd. The licenses cover the software, not the trademarks.
