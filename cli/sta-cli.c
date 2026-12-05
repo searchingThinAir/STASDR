@@ -124,6 +124,52 @@ bool parse_u64(const char *s, uint64_t *out)
     return true;
 }
 
+static bool has_unit(const char *s)
+{
+    size_t n = s != NULL ? strlen(s) : 0;
+    return n > 0 && strchr("kKMGg", s[n - 1]) != NULL;
+}
+
+/* A frequency in Hz: 2.437G, 2437M or 2437000000. A plain number from 70 to 6000 means MHz:
+ * in Hz it would be far below the radio's range. */
+bool freq_any(const char *s, double *hz)
+{
+    double v;
+    if (!parse_value(s, &v) || v < 0) return false;
+    if (!has_unit(s) && v >= 70 && v <= 6000) v *= 1e6;
+    *hz = v;
+    return true;
+}
+
+/* As freq_any(), within the radio's range, 70 MHz to 6 GHz. */
+bool freq_value(const char *s, double *hz)
+{
+    return freq_any(s, hz) && *hz >= 70e6 && *hz <= 6e9;
+}
+
+/* -f: as freq_value(), with a message that says what to write. */
+bool parse_freq(const char *s, uint64_t *out)
+{
+    double v;
+    if (!freq_value(s, &v)) {
+        fprintf(stderr, "sta-cli: frequency %s is outside the radio's range, 70 MHz to 6 GHz. "
+                        "Write it as 2.437G, 2437M or 2437000000.\n", s != NULL ? s : "");
+        return false;
+    }
+    *out = (uint64_t)llround(v);
+    return true;
+}
+
+/* A sample rate in samples per second: 20M, 20e6 or 20000000. A plain number up to 61.44 means MSPS. */
+bool parse_rate(const char *s, uint64_t *out)
+{
+    double v;
+    if (!parse_value(s, &v) || v <= 0 || v > 1e10) return false;
+    if (!has_unit(s) && v <= 61.44) v *= 1e6;
+    *out = (uint64_t)llround(v);
+    return true;
+}
+
 static const char *speed_name(stasdr_dev_speed speed)
 {
     switch (speed) {
@@ -356,10 +402,10 @@ static int parse_radio(int argc, char **argv, bool rx, struct radio_opts *o)
 #define NEED_VALUE() do { if (v == NULL) { fprintf(stderr, "sta-cli: %s needs a value\n", a); return 2; } i++; } while (0)
         if (!strcmp(a, "-f") || !strcmp(a, "--freq")) {
             NEED_VALUE();
-            if (!parse_u64(v, &o->freq)) goto bad;
+            if (!parse_freq(v, &o->freq)) return 2;
         } else if (!strcmp(a, "-r") || !strcmp(a, "--rate")) {
             NEED_VALUE();
-            if (!parse_u64(v, &o->rate)) goto bad;
+            if (!parse_rate(v, &o->rate)) goto bad;
         } else if (!strcmp(a, "-b") || !strcmp(a, "--bandwidth")) {
             NEED_VALUE();
             if (!parse_u64(v, &o->bw)) goto bad;
@@ -740,7 +786,8 @@ static void usage(FILE *f)
     for (i = 0; i < NUM_COMMANDS; i++) {
         fprintf(f, "  %-15s %s\n", commands[i].name, commands[i].summary);
     }
-    fprintf(f, "\n'sta-cli help COMMAND' lists a command's options. Values take k, M and G: -f 2.437G.\n");
+    fprintf(f, "\n'sta-cli help COMMAND' lists a command's options. Values take k, M and G: -f 2.437G -r 20M\n"
+               "(a plain -f 2437 is read as MHz, a plain -r 20 as MSPS).\n");
 }
 
 static int cmd_help(int argc, char **argv)

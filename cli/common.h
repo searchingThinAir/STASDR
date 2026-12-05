@@ -26,6 +26,10 @@ double now_seconds(void);             /* monotonic clock */
 int fail(const char *what, int status);
 bool parse_value(const char *s, double *out);
 bool parse_u64(const char *s, uint64_t *out);
+bool freq_any(const char *s, double *hz);       /* a plain 70..6000 is MHz */
+bool freq_value(const char *s, double *hz);     /* the same, within 70 MHz to 6 GHz */
+bool parse_freq(const char *s, uint64_t *out);  /* the same, with a message when it fails */
+bool parse_rate(const char *s, uint64_t *out);  /* a plain number up to 61.44 is MSPS */
 bool parse_channels(const char *s, unsigned *mask);
 int open_device(struct stasdr **dev);
 FILE *binary_stdout(void);

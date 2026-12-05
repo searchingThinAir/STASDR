@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum ask_kind { ASK_TEXT, ASK_NUMBER, ASK_GAIN };
+enum ask_kind { ASK_TEXT, ASK_NUMBER, ASK_GAIN, ASK_FREQ, ASK_RATE };
 
 /* Values asked for, kept between entries so the next run starts from the last one. */
 static struct {
@@ -51,8 +51,24 @@ static bool ask(const char *question, char *val, size_t cap, enum ask_kind kind)
         if (!read_line(line, sizeof(line))) return false;
         if (line[0] == '\0') return true;
         if (kind == ASK_NUMBER && !parse_value(line, &d)) {
-            printf("  Enter a number; k, M and G work, e.g. 2.437G\n");
+            printf("  Enter a number; k, M and G work, e.g. 100k\n");
             continue;
+        }
+        if (kind == ASK_FREQ || kind == ASK_RATE) {
+            double plain;
+            uint64_t r;
+            bool ok = kind == ASK_FREQ ? freq_value(line, &d) : parse_rate(line, &r);
+            if (kind == ASK_RATE) d = (double)r;
+            if (!ok) {
+                printf(kind == ASK_FREQ ? "  Enter 70M to 6G, e.g. 2.437G or 2437M\n"
+                                        : "  Enter a sample rate, e.g. 20M\n");
+                continue;
+            }
+            /* a plain number taken as MHz or MSPS: store it with its unit, so the command shown is exact */
+            if (parse_value(line, &plain) && plain != d) {
+                snprintf(val, cap, "%sM", line);
+                return true;
+            }
         }
         if (kind == ASK_GAIN && !is_agc(line) && !parse_value(line, &d)) {
             printf("  Enter a gain in dB, or agc\n");
@@ -192,8 +208,8 @@ int cmd_menu(int argc, char **argv)
                 run(&t, args, n);
                 break;
             case '3': case '4': case '5':
-                if (!ask("Centre frequency", v.freq, sizeof(v.freq), ASK_NUMBER) ||
-                    !ask("Sample rate", v.rate, sizeof(v.rate), ASK_NUMBER) ||
+                if (!ask("Centre frequency, e.g. 2.437G", v.freq, sizeof(v.freq), ASK_FREQ) ||
+                    !ask("Sample rate", v.rate, sizeof(v.rate), ASK_RATE) ||
                     !ask("Gain in dB, or agc", v.gain, sizeof(v.gain), ASK_GAIN)) {
                     return 0;
                 }
@@ -206,8 +222,8 @@ int cmd_menu(int argc, char **argv)
                 run(&t, args, n);
                 break;
             case '6':
-                if (!ask("Centre frequency", v.freq, sizeof(v.freq), ASK_NUMBER) ||
-                    !ask("Sample rate", v.rate, sizeof(v.rate), ASK_NUMBER) ||
+                if (!ask("Centre frequency, e.g. 2.437G", v.freq, sizeof(v.freq), ASK_FREQ) ||
+                    !ask("Sample rate", v.rate, sizeof(v.rate), ASK_RATE) ||
                     !ask("Gain in dB, or agc", v.gain, sizeof(v.gain), ASK_GAIN) ||
                     !ask("Seconds", v.rec_seconds, sizeof(v.rec_seconds), ASK_NUMBER) ||
                     !ask("File", v.rec_file, sizeof(v.rec_file), ASK_TEXT)) {
@@ -232,7 +248,7 @@ int cmd_menu(int argc, char **argv)
             case '7':
                 printf("  The module will transmit. Connect an antenna made for the frequency, or a cable with\n"
                        "  an attenuator, and use a frequency you are allowed to transmit on.\n\n");
-                if (!ask("Tone frequency", v.tx_freq, sizeof(v.tx_freq), ASK_NUMBER) ||
+                if (!ask("Tone frequency, e.g. 2.45G", v.tx_freq, sizeof(v.tx_freq), ASK_FREQ) ||
                     !ask("TX gain in dB (60 is about 0 dBm)", v.tx_gain, sizeof(v.tx_gain), ASK_NUMBER) ||
                     !ask("Offset from the carrier", v.tx_offset, sizeof(v.tx_offset), ASK_NUMBER)) {
                     return 0;

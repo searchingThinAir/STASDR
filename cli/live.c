@@ -106,6 +106,7 @@ static int parse_live(int argc, char **argv, enum view view, struct live_opts *o
 {
     int i;
     bool rate_set = false;
+    const char *freq_arg = NULL;
 
     memset(o, 0, sizeof(*o));
     o->view = view;
@@ -121,10 +122,11 @@ static int parse_live(int argc, char **argv, enum view view, struct live_opts *o
 #define NEED_VALUE() do { if (v == NULL) { fprintf(stderr, "sta-cli: %s needs a value\n", a); return 2; } i++; } while (0)
         if (!strcmp(a, "-f") || !strcmp(a, "--freq")) {
             NEED_VALUE();
-            if (!parse_u64(v, &o->freq)) goto bad;
+            if (!freq_any(v, &d)) goto bad;
+            freq_arg = v;
         } else if (!strcmp(a, "-r") || !strcmp(a, "--rate")) {
             NEED_VALUE();
-            if (!parse_u64(v, &o->rate) || o->rate == 0) goto bad;
+            if (!parse_rate(v, &o->rate)) goto bad;
             rate_set = true;
         } else if (!strcmp(a, "-b") || !strcmp(a, "--bandwidth")) {
             NEED_VALUE();
@@ -180,6 +182,15 @@ bad:
         fprintf(stderr, "sta-cli: invalid value for %s: %s\n", a, v ? v : "");
         return 2;
 #undef NEED_VALUE
+    }
+    if (freq_arg != NULL) {
+        double hz;
+        if (o->file != NULL) {   /* a recording: the frequency only labels the axis */
+            freq_any(freq_arg, &hz);
+            o->freq = (uint64_t)llround(hz);
+        } else if (!parse_freq(freq_arg, &o->freq)) {
+            return 2;
+        }
     }
     if (o->file == NULL && o->freq == 0) {
         fprintf(stderr, "sta-cli: %s needs -f <frequency> (or -i <file> to show a recording)\n", view_cmd[view]);
@@ -1173,10 +1184,10 @@ int cmd_tone(int argc, char **argv)
 #define NEED_VALUE() do { if (v == NULL) { fprintf(stderr, "sta-cli: %s needs a value\n", a); return 2; } i++; } while (0)
         if (!strcmp(a, "-f") || !strcmp(a, "--freq")) {
             NEED_VALUE();
-            if (!parse_u64(v, &freq)) goto bad;
+            if (!parse_freq(v, &freq)) return 2;
         } else if (!strcmp(a, "-r") || !strcmp(a, "--rate")) {
             NEED_VALUE();
-            if (!parse_u64(v, &rate) || rate == 0) goto bad;
+            if (!parse_rate(v, &rate)) goto bad;
         } else if (!strcmp(a, "-b") || !strcmp(a, "--bandwidth")) {
             NEED_VALUE();
             if (!parse_u64(v, &bw)) goto bad;
