@@ -43,6 +43,9 @@ LIBUSB_REF=$(otool -L "$ROOT/lib/libstasdr.dylib" | awk '/libusb-1.0/ {print $1;
 case "$LIBUSB_REF" in "$W/deps/"*) ;; *) echo "✗ libstasdr links $LIBUSB_REF, not the bundled libusb" >&2; exit 1 ;; esac
 install_name_tool -id "@rpath/libusb-1.0.0.dylib" "$ROOT/lib/sta-sdk/libusb-1.0.0.dylib"
 install_name_tool -change "$LIBUSB_REF" "@loader_path/sta-sdk/libusb-1.0.0.dylib" "$ROOT/lib/libstasdr.2.dylib"
+# Record the library's real location, so programs that link it find it without an rpath
+# (cc app.c -lstasdr). With CMake's default @rpath name they build, then fail to start.
+install_name_tool -id "$PREFIX/lib/libstasdr.2.dylib" "$ROOT/lib/libstasdr.2.dylib"
 
 echo "→ SoapySDR modules for SoapySDR 0.8 and 0.9 (universal)"
 # A module loads only in the SoapySDR ABI it was compiled for. It needs only SoapySDR's headers: its
@@ -72,7 +75,7 @@ for f in $MACHO; do
   codesign -s - -f "$f" 2>/dev/null
   [ "$(lipo -archs "$f")" = "x86_64 arm64" ] || { echo "✗ not universal: $f ($(lipo -archs "$f"))" >&2; exit 1; }
   [ "$(otool -l -arch arm64 "$f" | awk '/minos/ {print $2; exit}')" = "$MIN" ] || { echo "✗ minimum macOS is not $MIN: $f" >&2; exit 1; }
-  if otool -L "$f" | grep -E '^\s' | grep -v -E '^\s+(/usr/lib/|/System/|@rpath/libstasdr|@rpath/libusb|@loader_path/sta-sdk/)' | grep -q .; then
+  if otool -L "$f" | grep -E '^\s' | grep -v -E "^\s+(/usr/lib/|/System/|@rpath/libstasdr|$PREFIX/lib/libstasdr|@rpath/libusb|@loader_path/sta-sdk/)" | grep -q .; then
     echo "✗ $f links outside the package:" >&2; otool -L "$f" >&2; exit 1
   fi
 done

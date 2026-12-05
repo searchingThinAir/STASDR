@@ -25,6 +25,14 @@ for abi in 0.8 0.9; do   # 0.8: radioconda / conda-forge GNU Radio; 0.9: Homebre
   [ -f "$R/lib/SoapySDR/modules$abi/libstasdrSupport.so" ] || fail "missing SoapySDR $abi module"
 done
 grep -q "libusb 1\." "$R/share/sta-sdk/NOTICE" || fail "libusb not in NOTICE"
+# A program linked with plain "cc app.c -lstasdr" must find the library once installed: that
+# needs the library's absolute install name, not @rpath (programs have no rpath by default).
+id=$(otool -D "$R/lib/libstasdr.2.dylib" | tail -1)
+[ "$id" = /usr/local/lib/libstasdr.2.dylib ] || fail "libstasdr install name is $id"
+printf '#include <libstasdr.h>\nint main(void){struct stasdr_version v; stasdr_version(&v); return v.major == 2 ? 0 : 1;}\n' > "$T/app.c"
+cc "$T/app.c" -I"$R/include" -L"$R/lib" -lstasdr -o "$T/app"
+otool -L "$T/app" | grep -q "/usr/local/lib/libstasdr.2.dylib" || fail "a linked program does not record /usr/local/lib/libstasdr.2.dylib"
+DYLD_LIBRARY_PATH=$R/lib "$T/app" || fail "a program linked against libstasdr does not run"
 
 # Run from the expanded payload: the library search path stands in for /usr/local/lib.
 export DYLD_LIBRARY_PATH=$R/lib
@@ -50,4 +58,4 @@ fi
 case "$SOAPY_NOTE" in *loads*) ;; *) [ "${SOAPY_REQUIRED:-0}" != 1 ] || fail "SoapySDR check required but$SOAPY_NOTE" ;; esac
 python3 -m venv "$T/venv" && "$T/venv/bin/pip" install -q "$R"/share/sta-sdk/python/stasdr-*.whl
 "$T/venv/bin/python" -c "import stasdr; print(stasdr.version())" >/dev/null || fail "python import"
-echo "✓ macOS package: contents, sta-cli (live views, menu; modules found: $FOUND), SoapySDR modules 0.8 + 0.9$SOAPY_NOTE, Python"
+echo "✓ macOS package: contents, C linking, sta-cli (live views, menu; modules found: $FOUND), SoapySDR modules 0.8 + 0.9$SOAPY_NOTE, Python"
