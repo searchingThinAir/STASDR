@@ -57,6 +57,11 @@ struct rgb {
 void sb_fg(struct sbuf *b, const struct term *t, struct rgb c);
 void sb_bg(struct sbuf *b, const struct term *t, struct rgb c);
 void sb_reset(struct sbuf *b, const struct term *t);
+
+/* The STA logo: LOGO_ROWS lines of LOGO_COLS columns (logo.c). */
+#define LOGO_COLS 16
+#define LOGO_ROWS 20
+void logo_line(struct sbuf *b, const struct term *t, int row);
 /* 0..1 -> from the night background through STA olive to white. */
 struct rgb palette(double x);
 

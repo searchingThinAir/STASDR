@@ -8,7 +8,7 @@ set(STA_SDK_VERSION "dev" CACHE STRING "SDK version shown by sta-cli")
 set(STASDR_INCLUDE_DIR "" CACHE PATH "Directory with libstasdr.h (default: pkg-config)")
 set(STASDR_LIBRARY "" CACHE FILEPATH "libstasdr library file (default: pkg-config)")
 
-add_executable(sta-cli sta-cli.c live.c menu.c term.c dsp.c update.c)
+add_executable(sta-cli sta-cli.c live.c menu.c term.c dsp.c update.c logo.c)
 if(STASDR_INCLUDE_DIR AND STASDR_LIBRARY)
     target_include_directories(sta-cli PRIVATE ${STASDR_INCLUDE_DIR})
     target_link_libraries(sta-cli PRIVATE ${STASDR_LIBRARY})

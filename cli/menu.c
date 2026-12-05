@@ -123,6 +123,14 @@ static int add_gain(char **args, int n, const char *gain)
 
 static char g_newer[32]; /* a newer release, from the once-a-day check */
 
+#define MENU_LINES 24
+
+/* Start the next line of the menu's text column. */
+static struct sbuf *next_line(struct sbuf *lines, int *n)
+{
+    return *n < MENU_LINES ? &lines[(*n)++] : &lines[MENU_LINES - 1];
+}
+
 static void show(const struct term *t)
 {
     static const struct {
@@ -140,53 +148,82 @@ static void show(const struct term *t)
         { "u", "Update the SDK", "update" },
         { "q", "Quit", NULL },
     };
-    struct sbuf b = { 0 };
+    struct sbuf lines[MENU_LINES], out = { 0 }, *b;
     struct stasdr_devinfo *list = NULL;
     size_t i;
-    int n;
+    int n = 0, k, rows;
+    /* the logo stands left of the menu when the terminal has room for both */
+    bool logo = t->tty && t->cols >= 80 && t->rows >= LOGO_ROWS + 4;
 
-    if (t->vt) sb_puts(&b, "\x1b[2J\x1b[H");
-    sb_puts(&b, "\n  ");
-    sb_fg(&b, t, C_OLIVE);
-    sb_puts(&b, "STA-SDR");
-    sb_fg(&b, t, C_DIM);
-    sb_printf(&b, "  %s  sta-cli %s\n\n", t->utf8 ? "·" : "-", STA_SDK_VERSION);
-    sb_puts(&b, "  Module   ");
-    sb_reset(&b, t);
-    n = stasdr_get_device_list(&list);
-    if (n > 0) {
-        sb_printf(&b, "%s, serial %s", list[0].product[0] ? list[0].product : "STA-SDR", list[0].serial);
-        if (n > 1) sb_printf(&b, " (and %d more)", n - 1);
+    memset(lines, 0, sizeof(lines));
+    b = next_line(lines, &n);
+    sb_fg(b, t, C_OLIVE);
+    sb_puts(b, "STA-SDR");
+    sb_fg(b, t, C_DIM);
+    sb_printf(b, "  %s  sta-cli %s", t->utf8 ? "\xc2\xb7" : "-", STA_SDK_VERSION);
+    sb_reset(b, t);
+    next_line(lines, &n);
+
+    b = next_line(lines, &n);
+    sb_fg(b, t, C_DIM);
+    sb_puts(b, "Module   ");
+    sb_reset(b, t);
+    k = stasdr_get_device_list(&list);
+    if (k > 0) {
+        sb_printf(b, "%s, serial %s", list[0].product[0] ? list[0].product : "STA-SDR", list[0].serial);
+        if (k > 1) sb_printf(b, " (and %d more)", k - 1);
         stasdr_free_device_list(list);
     } else {
-        sb_puts(&b, "none found. Connect the module, then choose 1.");
+        sb_puts(b, "none found. Connect the module, then choose 1.");
     }
-    if (g_device != NULL) sb_printf(&b, "\n  Using    %s", g_device);
+    if (g_device != NULL) {
+        b = next_line(lines, &n);
+        sb_fg(b, t, C_DIM);
+        sb_puts(b, "Using    ");
+        sb_reset(b, t);
+        sb_puts(b, g_device);
+    }
     if (g_newer[0]) {
-        sb_fg(&b, t, C_DIM);
-        sb_puts(&b, "\n  Update   ");
-        sb_reset(&b, t);
-        sb_printf(&b, "STA SDK %s is out. Choose u to install it.", g_newer);
+        b = next_line(lines, &n);
+        sb_fg(b, t, C_DIM);
+        sb_puts(b, "Update   ");
+        sb_reset(b, t);
+        sb_printf(b, "STA SDK %s is out. Choose u to install it.", g_newer);
     }
-    sb_puts(&b, "\n\n");
+    next_line(lines, &n);
     for (i = 0; i < sizeof(items) / sizeof(items[0]); i++) {
-        sb_puts(&b, "   ");
-        sb_fg(&b, t, C_OLIVE);
-        sb_puts(&b, items[i].key);
-        sb_fg(&b, t, C_TEXT);
+        b = next_line(lines, &n);
+        sb_puts(b, " ");
+        sb_fg(b, t, C_OLIVE);
+        sb_puts(b, items[i].key);
+        sb_fg(b, t, C_TEXT);
         if (items[i].cmd) {
-            sb_printf(&b, "  %-24s", items[i].label);
-            sb_fg(&b, t, C_DIM);
-            sb_printf(&b, "sta-cli %s", items[i].cmd);
+            sb_printf(b, "  %-24s", items[i].label);
+            sb_fg(b, t, C_DIM);
+            sb_printf(b, "sta-cli %s", items[i].cmd);
         } else {
-            sb_printf(&b, "  %s", items[i].label);
+            sb_printf(b, "  %s", items[i].label);
         }
-        sb_reset(&b, t);
-        sb_puts(&b, "\n");
+        sb_reset(b, t);
     }
-    sb_puts(&b, "\n  Choose: ");
-    sb_flush(&b, stdout);
-    sb_free(&b);
+
+    if (t->vt) sb_puts(&out, "\x1b[2J\x1b[H");
+    sb_puts(&out, "\n");
+    rows = logo && LOGO_ROWS > n ? LOGO_ROWS : n;
+    for (k = 0; k < rows; k++) {
+        bool text = k < n && lines[k].len > 0;
+        if (logo || text) sb_puts(&out, "  ");
+        if (logo) {
+            logo_line(&out, t, k);
+            if (text) sb_puts(&out, "   ");
+        }
+        if (text) sb_putn(&out, lines[k].p, lines[k].len);
+        sb_puts(&out, "\n");
+    }
+    for (k = 0; k < MENU_LINES; k++) sb_free(&lines[k]);
+    sb_puts(&out, "\n  Choose: ");
+    sb_flush(&out, stdout);
+    sb_free(&out);
 }
 
 int cmd_menu(int argc, char **argv)
@@ -198,12 +235,14 @@ int cmd_menu(int argc, char **argv)
     (void)argv;
 
     term_init(&t, false);
+    term_update_size(&t);
     if (!update_available(g_newer, sizeof(g_newer))) g_newer[0] = '\0';
     for (;;) {
         int n = 0;
         double rate, secs;
         bool waited = false;
 
+        term_update_size(&t);
         show(&t);
         if (!read_line(line, sizeof(line))) break;
         if (line[0] == 'q' || line[0] == 'Q') break;
