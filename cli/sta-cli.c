@@ -7,7 +7,8 @@
  * Written for the STA SDK from scratch against the public libstasdr API
  * (libstasdr.h). It contains no code from any other command-line tool.
  */
-#include <libstasdr.h>
+#include "common.h"
+#include "term.h"
 
 #include <errno.h>
 #include <inttypes.h>
@@ -28,12 +29,8 @@
 #include <windows.h>
 #endif
 
-#ifndef STA_SDK_VERSION
-#define STA_SDK_VERSION "dev"
-#endif
-
-static volatile sig_atomic_t g_stop = 0;
-static const char *g_device = NULL; /* -d: device identifier, NULL = first module */
+volatile sig_atomic_t g_stop = 0;
+const char *g_device = NULL;
 
 static void on_signal(int sig)
 {
@@ -41,9 +38,16 @@ static void on_signal(int sig)
     g_stop = 1;
 }
 
+void catch_ctrl_c(bool on)
+{
+    g_stop = 0;
+    signal(SIGINT, on ? on_signal : SIG_DFL);
+    signal(SIGTERM, on ? on_signal : SIG_DFL);
+}
+
 /* ------------------------------------------------------------------ helpers */
 
-static void sleep_ms(unsigned int ms)
+void sleep_ms(unsigned int ms)
 {
 #ifdef _WIN32
     Sleep(ms);
@@ -53,8 +57,23 @@ static void sleep_ms(unsigned int ms)
 #endif
 }
 
+double now_seconds(void)
+{
+#ifdef _WIN32
+    static LARGE_INTEGER freq;
+    LARGE_INTEGER t;
+    if (freq.QuadPart == 0) QueryPerformanceFrequency(&freq);
+    QueryPerformanceCounter(&t);
+    return (double)t.QuadPart / (double)freq.QuadPart;
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + ts.tv_nsec * 1e-9;
+#endif
+}
+
 /* Samples written to stdout must not go through text-mode newline translation. */
-static FILE *binary_stdout(void)
+FILE *binary_stdout(void)
 {
 #ifdef _WIN32
     _setmode(_fileno(stdout), _O_BINARY);
@@ -62,14 +81,14 @@ static FILE *binary_stdout(void)
     return stdout;
 }
 
-static int fail(const char *what, int status)
+int fail(const char *what, int status)
 {
     fprintf(stderr, "sta-cli: %s: %s\n", what, stasdr_strerror(status));
     return 1;
 }
 
 /* "915M", "2.437G", "10k", "1e6" -> value. Returns false if not a number. */
-static bool parse_value(const char *s, double *out)
+bool parse_value(const char *s, double *out)
 {
     char *end = NULL;
     double v;
@@ -95,7 +114,7 @@ static bool parse_value(const char *s, double *out)
     return true;
 }
 
-static bool parse_u64(const char *s, uint64_t *out)
+bool parse_u64(const char *s, uint64_t *out)
 {
     double v;
     if (!parse_value(s, &v) || v < 0 || v > 1.8e19) {
@@ -114,7 +133,7 @@ static const char *speed_name(stasdr_dev_speed speed)
     }
 }
 
-static int open_device(struct stasdr **dev)
+int open_device(struct stasdr **dev)
 {
     int status = stasdr_open(dev, g_device);
     if (status != 0) {
@@ -128,7 +147,7 @@ static int open_device(struct stasdr **dev)
 }
 
 /* "1", "2" or "1,2" (RX1/RX2 or TX1/TX2) -> channel mask */
-static bool parse_channels(const char *s, unsigned *mask)
+bool parse_channels(const char *s, unsigned *mask)
 {
     if (strcmp(s, "1") == 0) {
         *mask = 1;
@@ -625,6 +644,7 @@ static int cmd_clock(int argc, char **argv)
 struct command {
     const char *name;
     int (*fn)(int, char **);
+    const char *summary;
     const char *args;
     const char *help;
 };
@@ -634,32 +654,72 @@ static int cmd_load_fpga(int c, char **v)      { return cmd_image(c, v, "load-fp
 static int cmd_flash_fpga(int c, char **v)     { return cmd_image(c, v, "flash-fpga"); }
 static int cmd_help(int c, char **v);
 
+#define LIVE_SOURCE "[-i FILE -r RATE [--format sc16|cf32]]"
+
 static const struct command commands[] = {
-    { "probe",          cmd_probe,          "",
+    { "probe", cmd_probe, "List connected modules", "",
       "List connected STA-SDR modules, including any waiting in the FX3 bootloader." },
-    { "info",           cmd_info,           "",
+    { "info", cmd_info, "Board, versions and temperature", "",
       "Board, serial number, USB speed, firmware and FPGA versions, transceiver temperature." },
-    { "rx",             cmd_rx,             "-f FREQ -r RATE -o FILE [-n COUNT] [-b BW] [-g GAIN | --agc] [-c 1|2|1,2] [--format sc16|cf32]",
+    { "fft", cmd_fft, "Live spectrum (FFT) in the terminal",
+      "-f FREQ [-r RATE] [-g GAIN | --agc] [-c 1|2] [--size N] [--avg N] [--hold]\n"
+      "        [--scale MIN:MAX] [--fps N] [--frames N] [--ascii] " LIVE_SOURCE,
+      "Live spectrum analyser in the terminal. -r defaults to 10M (10 MHz wide). Without -g\n"
+      "  the automatic gain control (AGC) sets the gain.\n"
+      "  --size N         FFT points, a power of two from 64 to 65536 (default 1024)\n"
+      "  --avg N          average over N updates (default 1: none)\n"
+      "  --hold           also show the maximum each bin has reached\n"
+      "  --scale MIN:MAX  fixed scale in dBFS, e.g. --scale -110:-20 (default: automatic)\n"
+      "  --fps N          updates per second (default 15)\n"
+      "  --frames N       stop after N updates; with output to a file, prints N plain-text spectra\n"
+      "  --ascii          plain ASCII characters, for terminals without Unicode\n"
+      "  -i FILE          show a recording (for example from 'sta-cli rx') instead of the module;\n"
+      "                   -r is the rate it was recorded at. On screen it plays in a loop.\n"
+      "  Keys: left/right tune by a tenth of the span, up/down change the gain by 3 dB, a turns\n"
+      "  the AGC on or off, h max hold, r rescale, space pause, q quit." },
+    { "waterfall", cmd_waterfall, "Live waterfall (spectrum over time)",
+      "-f FREQ [-r RATE] [-g GAIN | --agc] [-c 1|2] [--size N] [--scale MIN:MAX]\n"
+      "        [--fps N] [--frames N] [--ascii] " LIVE_SOURCE,
+      "Scrolling waterfall: one line per update, newest at the top, brighter is stronger.\n"
+      "  Options and keys as for fft; --fps sets the lines per second (default 10)." },
+    { "level", cmd_level, "Live signal level and clipping",
+      "-f FREQ [-r RATE] [-g GAIN | --agc] [-c 1|2] [--fps N] [--frames N] [--ascii] " LIVE_SOURCE,
+      "Live RMS and peak level in dBFS, with a warning when the converter clips. Use it to\n"
+      "  set the gain: keep the peak below about -6 dBFS. Keys: up/down gain, a AGC, q quit." },
+    { "rx", cmd_rx, "Record I/Q samples to a file",
+      "-f FREQ -r RATE -o FILE [-n COUNT] [-b BW] [-g GAIN | --agc] [-c 1|2|1,2] [--format sc16|cf32]",
       "Receive I/Q samples to a file ('-' for stdout). Values take k, M and G suffixes.\n"
       "  -n is samples per channel; without it, receives until Ctrl-C. Bandwidth defaults to 80% of\n"
       "  the rate. sc16: interleaved little-endian int16 I,Q, full scale +/-2048. With -c 1,2 the\n"
       "  channels are interleaved sample by sample (RX1, RX2, RX1, ...)." },
-    { "tx",             cmd_tx,             "-f FREQ -r RATE -i FILE [-b BW] [-g GAIN] [-c 1|2|1,2] [--repeat N]",
+    { "tx", cmd_tx, "Transmit I/Q samples from a file",
+      "-f FREQ -r RATE -i FILE [-b BW] [-g GAIN] [-c 1|2|1,2] [--repeat N]",
       "Transmit an sc16 file. --repeat 0 repeats until Ctrl-C. Terminate or attach an antenna\n"
       "  to the TX port first, and start with a low gain." },
-    { "clock",          cmd_clock,          "[--ref 10M|off] [--select onboard|external] [--out on|off]",
+    { "tone", cmd_tone, "Transmit a test tone",
+      "-f FREQ [-r RATE] [-g GAIN] [--offset HZ] [--amplitude A] [-c 1|2|1,2] [--seconds S]",
+      "Transmit a continuous tone at FREQ + offset. The offset (default 100k) keeps the tone\n"
+      "  clear of the carrier leakage at FREQ. -r defaults to 1M. -g is the TX gain, default 10 dB:\n"
+      "  roughly -50 dBm (60 dB is roughly 0 dBm). --amplitude 0 to 1 (default 0.5). Without\n"
+      "  --seconds, transmits until q or Ctrl-C. Attach an antenna or an attenuator to the TX port\n"
+      "  first, and use a frequency you are allowed to transmit on." },
+    { "clock", cmd_clock, "Show or set the reference clock",
+      "[--ref 10M|off] [--select onboard|external] [--out on|off]",
       "Show or set the reference: lock to REF IN, use CLK IN, or drive CLK OUT." },
-    { "flash-firmware", cmd_flash_firmware, "FILE",
+    { "flash-firmware", cmd_flash_firmware, "Update the FX3 firmware", "FILE",
       "Write FX3 firmware to the module's flash." },
-    { "load-fpga",      cmd_load_fpga,      "FILE",
+    { "load-fpga", cmd_load_fpga, "Load an FPGA image until power-off", "FILE",
       "Load an FPGA image now. It is lost at the next power-off." },
-    { "flash-fpga",     cmd_flash_fpga,     "FILE | --erase",
+    { "flash-fpga", cmd_flash_fpga, "Store the FPGA image loaded at power-up", "FILE | --erase",
       "Store the FPGA image the module loads at power-up, or erase it." },
-    { "recover",        cmd_recover,        "FILE",
+    { "recover", cmd_recover, "Start a module stuck in the FX3 bootloader", "FILE",
       "Load firmware into a module waiting in the FX3 bootloader (RAM only), then use flash-firmware." },
-    { "version",        cmd_version,        "",
+    { "menu", cmd_menu, "Interactive menu", "",
+      "Menu for the common tasks: find the module, live views, recording and a test tone. Each\n"
+      "  entry shows the command it runs. 'sta-cli' with no command opens it in a terminal." },
+    { "version", cmd_version, "Print the versions", "",
       "Print the sta-cli and library versions." },
-    { "help",           cmd_help,           "[COMMAND]",
+    { "help", cmd_help, "Help for a command", "[COMMAND]",
       "Show help for all commands or one command." },
 };
 #define NUM_COMMANDS (sizeof(commands) / sizeof(commands[0]))
@@ -668,14 +728,15 @@ static void usage(FILE *f)
 {
     size_t i;
     fprintf(f, "sta-cli %s: command-line tool for the STA-SDR\n\n"
-               "usage: sta-cli [-d DEVICE] [-v LEVEL] COMMAND [options]\n\n"
+               "usage: sta-cli [-d DEVICE] [-v LEVEL] COMMAND [options]\n"
+               "       sta-cli                  (in a terminal: interactive menu)\n\n"
                "  -d DEVICE   module to use, e.g. -d \"*:serial=57a00004\" (default: the first one found)\n"
                "  -v LEVEL    log level: error, warning (default), info, debug, verbose\n\n"
                "commands:\n", STA_SDK_VERSION);
     for (i = 0; i < NUM_COMMANDS; i++) {
-        fprintf(f, "  %-15s %s\n", commands[i].name, commands[i].args);
+        fprintf(f, "  %-15s %s\n", commands[i].name, commands[i].summary);
     }
-    fprintf(f, "\n'sta-cli help COMMAND' describes a command.\n");
+    fprintf(f, "\n'sta-cli help COMMAND' lists a command's options. Values take k, M and G: -f 2.437G.\n");
 }
 
 static int cmd_help(int argc, char **argv)
@@ -696,11 +757,30 @@ static int cmd_help(int argc, char **argv)
     return 2;
 }
 
+int run_command(int argc, char **argv)
+{
+    size_t c;
+    for (c = 0; c < NUM_COMMANDS; c++) {
+        if (!strcmp(argv[0], commands[c].name)) {
+            return commands[c].fn(argc, argv);
+        }
+    }
+    fprintf(stderr, "sta-cli: no command '%s'\n\n", argv[0]);
+    usage(stderr);
+    return 2;
+}
+
 int main(int argc, char **argv)
 {
     int i = 1;
-    size_t c;
 
+#ifdef _WIN32
+    {
+        /* UTF-8 console output for the whole run (restored at exit) */
+        struct term t;
+        term_init(&t, false);
+    }
+#endif
     stasdr_log_set_verbosity(STASDR_LOG_LEVEL_WARNING);
     while (i < argc && argv[i][0] == '-') {
         if (!strcmp(argv[i], "-d") && i + 1 < argc) {
@@ -726,18 +806,15 @@ int main(int argc, char **argv)
         }
     }
     if (i >= argc) {
+        if (term_interactive()) {
+            return cmd_menu(0, NULL);
+        }
         usage(stderr);
         return 2;
     }
-
-    signal(SIGINT, on_signal);
-    signal(SIGTERM, on_signal);
-    for (c = 0; c < NUM_COMMANDS; c++) {
-        if (!strcmp(argv[i], commands[c].name)) {
-            return commands[c].fn(argc - i, argv + i);
-        }
+    if (!strcmp(argv[i], "menu")) {
+        return cmd_menu(argc - i, argv + i);
     }
-    fprintf(stderr, "sta-cli: no command '%s'\n\n", argv[i]);
-    usage(stderr);
-    return 2;
+    catch_ctrl_c(true);
+    return run_command(argc - i, argv + i);
 }

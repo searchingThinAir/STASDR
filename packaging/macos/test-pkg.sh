@@ -30,6 +30,7 @@ ver=$("$R/bin/sta-cli" version 2>&1); echo "$ver" | grep -q "^sta-cli .*libstasd
 probe=$("$R/bin/sta-cli" probe 2>&1 || true)     # works with or without a module attached
 echo "$probe" | grep -q -E "^STA-SDR$|No STA-SDR module found" || fail "sta-cli probe: $probe"
 FOUND=$(echo "$probe" | grep -c "^STA-SDR$" || true)
+python3 "$(dirname "$0")/../test-cli.py" "$R/bin/sta-cli" --libdir "$R/lib" || fail "sta-cli live views"
 # SoapySDR loads only modules built for its own ABI (modules<ABI> folder).
 MOD_ABI=${MODDIR##*/modules}
 SOAPY_NOTE=" (skipped: no SoapySDR)"
@@ -47,4 +48,4 @@ fi
 [ -z "$SOAPY_NOTE" ] || [ "${SOAPY_REQUIRED:-0}" != 1 ] || fail "SoapySDR check required but$SOAPY_NOTE"
 python3 -m venv "$T/venv" && "$T/venv/bin/pip" install -q "$R"/share/sta-sdk/python/stasdr-*.whl
 "$T/venv/bin/python" -c "import stasdr; print(stasdr.version())" >/dev/null || fail "python import"
-echo "✓ macOS package: contents, sta-cli (modules found: $FOUND), SoapySDR module$SOAPY_NOTE, Python"
+echo "✓ macOS package: contents, sta-cli (live views, menu; modules found: $FOUND), SoapySDR module$SOAPY_NOTE, Python"

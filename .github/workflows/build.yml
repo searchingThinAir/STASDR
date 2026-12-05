@@ -71,13 +71,13 @@ jobs:
       - name: Build the .deb in Ubuntu 22.04
         run: |
           mkdir -p out
-          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/packaging/linux:/in:ro" -v "$PWD/out:/out" \
-            ubuntu:22.04 bash /in/build-deb.sh "/dist/sta-sdk-$V-src.tar.gz" /out
+          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/packaging:/in:ro" -v "$PWD/out:/out" \
+            ubuntu:22.04 bash /in/linux/build-deb.sh "/dist/sta-sdk-$V-src.tar.gz" /out
       - name: Install and test on Ubuntu 22.04, Ubuntu 24.04 and Debian 12
         run: |
           for image in ubuntu:22.04 ubuntu:24.04 debian:12; do
-            docker run --rm -v "$PWD/out:/out:ro" -v "$PWD/packaging/linux:/in:ro" \
-              "$image" bash /in/test-deb.sh "/out/sta-sdk_${V}_${{ matrix.arch }}.deb"
+            docker run --rm -v "$PWD/out:/out:ro" -v "$PWD/packaging:/in:ro" \
+              "$image" bash /in/linux/test-deb.sh "/out/sta-sdk_${V}_${{ matrix.arch }}.deb"
           done
       - uses: actions/upload-artifact@v4
         with:

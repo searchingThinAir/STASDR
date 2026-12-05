@@ -15,6 +15,7 @@ STA SDK @VERSION@ for the STA-SDR module.
 - macOS: `sudo installer -pkg STA-SDK-@VERSION@.pkg -target /`. The installer isn't signed yet, so opening it in Finder shows a warning.
 - Windows: unzip, then follow `README-windows.txt` (WinUSB driver, PATH, Python, GNU Radio).
 
-Then run `sta-cli probe`. Developer guide: https://searchingthinair.web.app/sdr/docs
+Then run `sta-cli probe`, or `sta-cli` on its own for a menu with a live spectrum, waterfall and level meter.
+Developer guide: https://searchingthinair.web.app/sdr/docs
 
 Checksums are in `SHA256SUMS`. Licenses: [LICENSE.md](https://github.com/searchingThinAir/STASDR/blob/v@VERSION@/LICENSE.md) and [NOTICE](https://github.com/searchingThinAir/STASDR/blob/v@VERSION@/NOTICE).

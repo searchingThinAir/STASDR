@@ -4,7 +4,8 @@ Open-source host software for **STA-SDR**, the 2×2 MIMO software-defined radio 
 Searching Thin Air (70 MHz – 6 GHz, up to 56 MHz bandwidth, USB 3.0).
 
 - **libstasdr**: the C library for streaming, tuning, gain, timestamps and clocking
-- **sta-cli**: command-line tool to find modules, capture and transmit, and update firmware
+- **sta-cli**: command-line tool with an interactive menu: find modules, watch a live spectrum,
+  waterfall or signal level in the terminal, record and transmit I/Q, send a test tone, and update firmware
 - **SoapySDR module**: STA-SDR in GNU Radio, SDR++, CubicSDR, SDRangel and any other SoapySDR application
 - **Python** and **MATLAB** bindings
 - The module's firmware and FPGA images
@@ -31,6 +32,15 @@ Check the installation:
 ```console
 $ sta-cli version
 $ sta-cli probe
+```
+
+Then try the live views (`q` quits), or run `sta-cli` on its own for a menu:
+
+```console
+$ sta-cli fft -f 100M            # live spectrum of 95-105 MHz
+$ sta-cli waterfall -f 2.437G    # waterfall around Wi-Fi channel 6
+$ sta-cli level -f 915M -g 30    # RMS and peak level, to set the gain
+$ sta-cli help fft               # every option and key
 ```
 
 ## Build from source

@@ -132,6 +132,7 @@ if ($info -notmatch 'Available factories\.\.\. .*stasdr') { throw "SoapySDR does
 python -m venv "$W\venv"
 & "$W\venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check (Get-ChildItem "$Share\python\*.whl").FullName
 & "$W\venv\Scripts\python.exe" -c "import stasdr; print(stasdr.version())" | Out-Null
+& "$W\venv\Scripts\python.exe" (Join-Path $Here '..\test-cli.py') "$Bin\sta-cli.exe"
 $built = Get-ChildItem $Stage -Recurse -File -Include '*.pc', '*.cmake', '*.txt' |
     Select-String -SimpleMatch $W, $W.Replace('\', '/')
 if ($built) { throw "build paths in the package: $($built | Select-Object -First 3)" }
@@ -142,7 +143,7 @@ foreach ($f in 'bin\sta-cli.exe', 'bin\stasdr.dll', 'bin\libusb-1.0.dll', 'inclu
                'share\sta-sdk\NOTICE', 'share\sta-sdk\images\sta-sdr-fpga.rbf', 'README-windows.txt') {
     if (-not (Test-Path (Join-Path $Stage $f))) { throw "missing $f" }
 }
-Write-Host "   $ver; SoapySDR module loads; Python imports"
+Write-Host "   $ver; live views and menu work; SoapySDR module loads; Python imports"
 
 Step 'zip'
 $zip = Join-Path $Out "$Name-windows-x64.zip"

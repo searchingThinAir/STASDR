@@ -19,6 +19,8 @@ Contents
    Open a new terminal and check:
        sta-cli version
        sta-cli probe
+   Run sta-cli on its own for a menu, or try a live spectrum: sta-cli fft -f 100M
+   (Windows Terminal shows the colours and block characters best.)
 
 3. Python
        py -m pip install numpy "C:\STA-SDK\share\sta-sdk\python\stasdr-@VERSION@-py3-none-any.whl"
