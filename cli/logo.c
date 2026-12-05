@@ -51,8 +51,6 @@ static const char *const logo_px[LOGO_ROWS * 2] = {
     ".......####.....",
 };
 
-static const struct rgb LOGO_COLOR = { 0xa0, 0xa6, 0x5a }; /* the olive of the STA artwork */
-
 void logo_line(struct sbuf *b, const struct term *t, int row)
 {
     int x;
@@ -60,7 +58,7 @@ void logo_line(struct sbuf *b, const struct term *t, int row)
         sb_spaces(b, LOGO_COLS);
         return;
     }
-    sb_fg(b, t, LOGO_COLOR);
+    sb_fg(b, t, C_OLIVE); /* the brand's light olive, as in the menu's title */
     for (x = 0; x < LOGO_COLS; x++) {
         bool top = logo_px[2 * row][x] == '#', bottom = logo_px[2 * row + 1][x] == '#';
         if (t->utf8) {
