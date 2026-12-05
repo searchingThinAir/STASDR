@@ -767,6 +767,13 @@ static const struct command commands[] = {
     { "menu", cmd_menu, "Interactive menu", "",
       "Menu for the common tasks: find the module, live views, recording and a test tone. Each\n"
       "  entry shows the command it runs. 'sta-cli' with no command opens it in a terminal." },
+    { "update", cmd_update, "Install the latest STA SDK release", "[--check] [--yes] [--download DIR]",
+      "Ask GitHub for the latest STA SDK release and, if it is newer, download the package for this\n"
+      "  computer, check its SHA-256 against the release's SHA256SUMS and install it: installer on\n"
+      "  macOS, apt on Debian and Ubuntu (both ask for your password through sudo), and on Windows\n"
+      "  a copy over the SDK folder once sta-cli exits. --check only reports. --yes doesn't ask first.\n"
+      "  --download DIR saves and checks the package without installing it. Needs curl or wget.\n"
+      "  The menu checks for a new release once a day; STA_NO_UPDATE_CHECK=1 turns that off." },
     { "version", cmd_version, "Print the versions", "",
       "Print the sta-cli and library versions." },
     { "help", cmd_help, "Help for a command", "[COMMAND]",

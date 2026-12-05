@@ -35,6 +35,11 @@ Contents
 5. MATLAB
        addpath('C:\STA-SDK\share\sta-sdk\matlab')
 
+6. Updating
+       sta-cli update
+   downloads the latest release, checks its SHA-256 and copies it over this folder once
+   sta-cli exits. Close GNU Radio, Python and anything else using the SDK first.
+
 Developer guide: https://searchingthinair.web.app/sdr/docs
 Source code:     https://github.com/searchingThinAir/STASDR
 Licenses:        share\sta-sdk\NOTICE and share\sta-sdk\LICENSES\

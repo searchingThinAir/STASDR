@@ -18,6 +18,7 @@ STA SDK @VERSION@ for the STA-SDR module.
 GNU Radio and other SoapySDR applications: the macOS and Windows packages include the SoapySDR module for SoapySDR 0.8 (radioconda, conda-forge) and 0.9 (Homebrew). Set `SOAPY_SDR_PLUGIN_PATH` to the `modules0.8` or `modules0.9` folder, matching the ABI version `SoapySDRUtil --info` shows.
 
 Then run `sta-cli probe`, or `sta-cli` on its own for a menu with a live spectrum, waterfall and level meter.
+To update later: `sta-cli update` (SDK 1.1.3 and newer) downloads the next release, checks its SHA-256 and installs it.
 Developer guide: https://searchingthinair.web.app/sdr/docs
 
 Checksums are in `SHA256SUMS`. Licenses: [LICENSE.md](https://github.com/searchingThinAir/STASDR/blob/v@VERSION@/LICENSE.md) and [NOTICE](https://github.com/searchingThinAir/STASDR/blob/v@VERSION@/NOTICE).

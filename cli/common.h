@@ -46,5 +46,7 @@ int cmd_tone(int argc, char **argv);
 
 /* menu.c */
 int cmd_menu(int argc, char **argv);
+int cmd_update(int argc, char **argv);
+bool update_available(char *version, size_t cap); /* the menu's once-a-day check for a newer release */
 
 #endif

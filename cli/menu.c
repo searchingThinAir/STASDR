@@ -121,6 +121,8 @@ static int add_gain(char **args, int n, const char *gain)
     return n;
 }
 
+static char g_newer[32]; /* a newer release, from the once-a-day check */
+
 static void show(const struct term *t)
 {
     static const struct {
@@ -135,6 +137,7 @@ static void show(const struct term *t)
         { "7", "Transmit a test tone", "tone" },
         { "8", "Reference clock", "clock" },
         { "9", "All commands", "help" },
+        { "u", "Update the SDK", "update" },
         { "q", "Quit", NULL },
     };
     struct sbuf b = { 0 };
@@ -159,6 +162,12 @@ static void show(const struct term *t)
         sb_puts(&b, "none found. Connect the module, then choose 1.");
     }
     if (g_device != NULL) sb_printf(&b, "\n  Using    %s", g_device);
+    if (g_newer[0]) {
+        sb_fg(&b, t, C_DIM);
+        sb_puts(&b, "\n  Update   ");
+        sb_reset(&b, t);
+        sb_printf(&b, "STA SDK %s is out. Choose u to install it.", g_newer);
+    }
     sb_puts(&b, "\n\n");
     for (i = 0; i < sizeof(items) / sizeof(items[0]); i++) {
         sb_puts(&b, "   ");
@@ -189,6 +198,7 @@ int cmd_menu(int argc, char **argv)
     (void)argv;
 
     term_init(&t, false);
+    if (!update_available(g_newer, sizeof(g_newer))) g_newer[0] = '\0';
     for (;;) {
         int n = 0;
         double rate, secs;
@@ -270,6 +280,11 @@ int cmd_menu(int argc, char **argv)
                 args[n++] = "clock";
                 run(&t, args, n);
                 printf("\n  To lock to a 10 MHz reference on REF IN:  sta-cli clock --ref 10M\n");
+                break;
+            case 'u': case 'U':
+                args[n++] = "update";
+                run(&t, args, n);
+                g_newer[0] = '\0'; /* installed, or the reason it wasn't is on screen */
                 break;
             case '9': case 'h': case 'H': case '?':
                 args[n++] = "help";

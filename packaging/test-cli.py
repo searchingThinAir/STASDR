@@ -20,7 +20,7 @@ args = sys.argv[1:]
 if not args:
     sys.exit(__doc__)
 cli = args[0]
-env = dict(os.environ, COLUMNS="100", LINES="30")
+env = dict(os.environ, COLUMNS="100", LINES="30", STA_NO_UPDATE_CHECK="1")  # no network in these tests
 env.pop("NO_COLOR", None)
 if "--libdir" in args:
     libdir = args[args.index("--libdir") + 1]
@@ -33,10 +33,10 @@ def fail(msg):
     sys.exit(1)
 
 
-def run(*argv, stdin=None):
+def run(*argv, stdin=None, code=0):
     p = subprocess.run([cli, *argv], input=stdin, capture_output=True, text=True, encoding="utf-8",
                        errors="replace", env=env, timeout=120)
-    if p.returncode != 0:
+    if p.returncode != code:
         fail(f"'sta-cli {' '.join(argv)}' exited {p.returncode}: {p.stderr.strip()[-400:]}")
     return p.stdout
 
@@ -76,4 +76,12 @@ out = run("menu", stdin="9\n\nq\n")
 if "Spectrum (FFT)" not in out or "sta-cli fft" not in out or "Live spectrum" not in out:
     fail(f"menu:\n{out[-800:]}")
 
-print(f"OK sta-cli live views: fft (tone at {fft_db} dBFS), waterfall, level, menu")
+if "Update the SDK" not in out:
+    fail(f"menu has no update entry:\n{out[-800:]}")
+
+# the updater's options (no download here: 'sta-cli update' itself needs the network)
+if "--check" not in run("help", "update"):
+    fail("'sta-cli help update' does not list --check")
+run("update", "--no-such-option", code=2)
+
+print(f"OK sta-cli live views: fft (tone at {fft_db} dBFS), waterfall, level, menu, update options")
