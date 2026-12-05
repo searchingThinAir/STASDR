@@ -13,6 +13,9 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Searching Thin Air Ltd.
  */
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE /* mkdtemp(): macOS hides it when _POSIX_C_SOURCE is set */
+#endif
 #include "common.h"
 #include "term.h"
 
