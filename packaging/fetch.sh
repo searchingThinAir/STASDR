@@ -6,8 +6,8 @@
 # (NAME_URL and NAME_SHA256 in deps.env). Prints the path of the file.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-# shellcheck disable=SC1091
-source <(grep -E '^[A-Z0-9_]+=' "$HERE/deps.env")
+# Plain KEY=value lines from our own deps.env. (Not "source <(...)": macOS's bash 3.2 reads nothing from it.)
+eval "$(grep -E '^[A-Z0-9_]+=' "$HERE/deps.env")"
 url_var=${1}_URL sha_var=${1}_SHA256
 url=${!url_var} sha=${!sha_var}
 mkdir -p "$2"
